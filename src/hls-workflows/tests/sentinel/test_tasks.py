@@ -39,6 +39,7 @@ from hls_workflows.sentinel.tasks import (
     ConvertToCogs,
     CreateManifest,
     CreateMetadata,
+    EnvSource,
     ProcessGibs,
     ProcessVi,
     RenameOutputs,
@@ -352,3 +353,20 @@ def test_UploadAll_exits_1_when_claim_stays_running(
 
     assert e.value.exit_code == 1
     assert _product_keys(s3_client, sentinel_config) == []
+
+
+def test_env_source_rust_ac_code_from_algorithm_version(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lasrc = pytest.importorskip("lasrc")
+    monkeypatch.setenv("GRANULE_LIST", "S2A_A,S2B_B")
+    monkeypatch.setenv("INPUT_BUCKET", "in")
+    monkeypatch.setenv("OUTPUT_BUCKET", "out")
+    monkeypatch.setenv("GIBS_OUTPUT_BUCKET", "gibs")
+    monkeypatch.delenv("ACCODE", raising=False)
+
+    source = EnvSource("test_source", scratch_dir=tmp_path, lasrc_version="rust")
+    cfg = source.fetch()[CONFIG]
+
+    assert cfg.ac_code == f"LaSRC v{lasrc.ALGORITHM_VERSION}"
+    assert cfg.ac_code == "LaSRC v3.5.1.0"
