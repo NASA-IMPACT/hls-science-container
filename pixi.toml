@@ -28,7 +28,7 @@ unzip = "*"
 python-dateutil = ">=2.8,<3"
 fmask = { git = "https://github.com/NASA-IMPACT/fmask-v5", tag = "v5.0.1.post3" }
 # lasrc-rs
-lasrc-rs = "==0.1.1"
+lasrc-rs = "==0.1.2"
 
 [target.linux-64.dependencies]
 # C packages can only be compiled on Linux x86_64
