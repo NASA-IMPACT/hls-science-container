@@ -25,7 +25,10 @@ PRODUCT_ID = "LC08_L1TP_184033_20260103_20260107_02_T1"
 AUX_NAME = "VJ104ANC.A2026003.002.2026004112957.h5"
 STRIPPED = {"sr_refl", "toa_refl", "toa_bt"}
 RUST_OUTPUTS = (
-    *(f"sr_band{i}" for i in (1, 2, 3, 4, 5, 6, 7, 9)),
+    *(f"sr_band{i}" for i in range(1, 8)),
+    "toa_band9",
+    "bt_band10",
+    "bt_band11",
     "sr_aerosol",
     "sr_aerosol_qa",
 )
@@ -52,15 +55,7 @@ def granule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, EnvC
     for name in RUST_OUTPUTS:
         (tmp_path / f"{PRODUCT_ID}_{name}.img").touch()
         (tmp_path / f"{PRODUCT_ID}_{name}.hdr").touch()
-    (tmp_path / f"{PRODUCT_ID}_sr_band9.img.aux.xml").touch()
 
-    def fake_toa_bt(espa_xml: Path) -> list[str]:
-        names = ["toa_band9", "bt_band10", "bt_band11"]
-        for n in names:
-            (espa_xml.parent / f"{PRODUCT_ID}_{n}.img").touch()
-        return names
-
-    monkeypatch.setattr(lasrc_rs, "write_landsat_toa_bt", fake_toa_bt)
     monkeypatch.setattr(lasrc_rs, "espa_app_version", lambda: "LaSRC_test")
     monkeypatch.setattr(
         lasrc_rs,
@@ -80,7 +75,7 @@ def granule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, EnvC
     return xml, config
 
 
-def test_register_landsat_removes_sr_band9(
+def test_register_landsat_band_order(
     granule: tuple[Path, EnvConfig],
 ) -> None:
     xml, config = granule
@@ -89,10 +84,7 @@ def test_register_landsat_removes_sr_band9(
     )
 
     assert result == {LASRC_DONE: True}
-    for suffix in (".img", ".hdr", ".img.aux.xml"):
-        assert not (xml.parent / f"{PRODUCT_ID}_sr_band9{suffix}").exists()
     names = _band_names(xml)
-    assert "sr_band9" not in names
     sr_start = names.index("sr_band1")
     assert names[sr_start - 3 : sr_start] == ["toa_band9", "bt_band10", "bt_band11"]
     assert names[sr_start:] == [
@@ -100,6 +92,22 @@ def test_register_landsat_removes_sr_band9(
         "sr_aerosol",
         "sr_aerosol_qa",
     ]
+
+
+def test_register_landsat_without_thermal(
+    granule: tuple[Path, EnvConfig],
+) -> None:
+    xml, config = granule
+    for name in ("bt_band10", "bt_band11"):
+        (xml.parent / f"{PRODUCT_ID}_{name}.img").unlink()
+
+    lasrc_rs.RegisterLaSRC("RegisterLaSRC").run(
+        {CONFIG: config, ESPA_XML: xml, RUST_LASRC_DONE: True}
+    )
+
+    names = _band_names(xml)
+    assert "toa_band9" in names
+    assert not {"bt_band10", "bt_band11"} & set(names)
 
 
 def test_register_fails_when_band_file_missing(

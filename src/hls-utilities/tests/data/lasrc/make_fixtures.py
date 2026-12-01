@@ -7,8 +7,6 @@ Writes these files into --out:
     landsat_c_lasrc.xml           ESPA XML after C LaSRC (Landsat)
     sentinel_c_lasrc.xml          ESPA XML after C LaSRC (Sentinel-2); only
                                   written when --c-sentinel-dir is given
-    landsat_toa_bt_window.npz     256x256 window: b9, b10, b11, qa_pixel, sza,
-                                  c_toa_band9, c_bt_band10, c_bt_band11
     landsat_rust_sr_window.npz    256x256 window: sr_band4 from the Rust run
 
 Inputs are kept working directories:
@@ -22,8 +20,6 @@ Inputs are kept working directories:
     # Rust Landsat: output dir holds <product_id>_sr_band4.img
     hls-workflows lasrc --granule <id> --lasrc-version rust
 
-Band files are located by parsing each ESPA XML (<band name> / <file_name>).
-
     pixi run -e debug python src/hls-utilities/tests/data/lasrc/make_fixtures.py \\
         --c-landsat-dir <dir> --c-sentinel-dir <dir> --rust-landsat-dir <dir> \\
         --row 4000 --col 0 --out src/hls-utilities/tests/data/lasrc
@@ -33,7 +29,6 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Any
 
 import click
 import numpy as np
@@ -43,22 +38,6 @@ from rasterio.windows import Window
 
 ESPA_NS = {"e": "http://espa.cr.usgs.gov/v2"}
 SIZE = 256
-
-# output key -> (candidate ESPA band names, dtype)
-BandSpec = dict[str, tuple[tuple[str, ...], str]]
-
-LANDSAT_INPUTS: BandSpec = {
-    "b9": (("b9",), "uint16"),
-    "b10": (("b10",), "uint16"),
-    "b11": (("b11",), "uint16"),
-    "qa_pixel": (("qa_pixel",), "uint16"),
-    "sza": (("sza",), "int16"),
-}
-LANDSAT_C_OUTPUTS: BandSpec = {
-    "c_toa_band9": (("toa_band9",), "uint16"),
-    "c_bt_band10": (("bt_band10",), "uint16"),
-    "c_bt_band11": (("bt_band11",), "uint16"),
-}
 
 
 def is_lasrc_espa_xml(path: Path) -> bool:
@@ -86,18 +65,6 @@ def find_espa_xml(directory: Path) -> Path:
     return candidates[0]
 
 
-def band_files(xml: Path) -> dict[str, Path]:
-    """Map ESPA band name -> file path, relative to the XML's directory."""
-    tree = etree.parse(str(xml))
-    out = {}
-    for band in tree.iterfind(".//e:band", ESPA_NS):
-        name = band.get("name")
-        file_name = band.findtext("e:file_name", namespaces=ESPA_NS)
-        if name and file_name:
-            out[name] = xml.parent / file_name
-    return out
-
-
 def read_window(path: Path, row: int, col: int, dtype: str) -> np.ndarray:
     with rasterio.open(path) as src:
         data = src.read(1, window=Window(col, row, SIZE, SIZE), boundless=False)
@@ -106,19 +73,6 @@ def read_window(path: Path, row: int, col: int, dtype: str) -> np.ndarray:
             f"Window at row={row} col={col} runs off {path} (got {data.shape})"
         )
     out: np.ndarray = data.astype(dtype)
-    return out
-
-
-def read_bands(xml: Path, spec: BandSpec, row: int, col: int) -> dict[str, np.ndarray]:
-    files = band_files(xml)
-    out = {}
-    for key, (names, dtype) in spec.items():
-        name = next((n for n in names if n in files), None)
-        if name is None:
-            raise click.ClickException(
-                f"None of bands {names} in {xml}; have {sorted(files)}"
-            )
-        out[key] = read_window(files[name], row, col, dtype)
     return out
 
 
@@ -140,10 +94,10 @@ def read_bands(xml: Path, spec: BandSpec, row: int, col: int) -> dict[str, np.nd
     required=True,
 )
 @click.option(
-    "--row", type=int, required=True, help="Window row offset; pick a scene edge."
+    "--row", type=int, required=True, help="Window row offset into the Rust SR band."
 )
 @click.option(
-    "--col", type=int, required=True, help="Window column offset; pick a scene edge."
+    "--col", type=int, required=True, help="Window column offset into the Rust SR band."
 )
 @click.option(
     "--out",
@@ -165,17 +119,6 @@ def main(
     shutil.copyfile(ls_xml, out / "landsat_c_lasrc.xml")
     if c_sentinel_dir is not None:
         shutil.copyfile(find_espa_xml(c_sentinel_dir), out / "sentinel_c_lasrc.xml")
-
-    arrays: dict[str, Any] = read_bands(ls_xml, LANDSAT_INPUTS, row, col)
-    arrays.update(read_bands(ls_xml, LANDSAT_C_OUTPUTS, row, col))
-    fill = (arrays["qa_pixel"] & 1) != 0
-    if not fill.any() or fill.all():
-        click.echo(
-            "WARNING: window has no mix of fill and valid pixels "
-            f"(qa_pixel bit 0 fraction: {fill.mean():.3f}); adjust --row/--col",
-            err=True,
-        )
-    np.savez_compressed(out / "landsat_toa_bt_window.npz", **arrays)
 
     rust_imgs = sorted(rust_landsat_dir.rglob("*_sr_band4.img"))
     if len(rust_imgs) != 1:
