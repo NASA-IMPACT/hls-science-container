@@ -10,7 +10,6 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from hls_utilities.landsat_toa_bt import write_landsat_toa_bt
 from hls_utilities.register_lasrc_bands import (
     LANDSAT_SR_BANDS,
     read_product_id,
@@ -72,11 +71,7 @@ class RunLaSRCRust(Task):
 
 @dataclass(frozen=True)
 class RegisterLaSRC(Task):
-    """Make Rust LaSRC output look like C LaSRC output.
-
-    Drops the unused ``sr_band9``, writes the TOA/BT bands that C LaSRC
-    produces, and registers every LaSRC band in the ESPA XML.
-    """
+    """Register the Rust LaSRC bands in the ESPA XML the way C LaSRC does."""
 
     instrument = True
     requires = (CONFIG, ESPA_XML, RUST_LASRC_DONE)
@@ -88,16 +83,18 @@ class RegisterLaSRC(Task):
         granule_dir = espa_xml.parent
         product_id = read_product_id(espa_xml)
 
-        for suffix in (".img", ".hdr", ".img.aux.xml"):
-            (granule_dir / f"{product_id}_sr_band9{suffix}").unlink(missing_ok=True)
-
         aux_files = resolve_lasrc_aux_paths(
             is_sentinel=False, acquisition=config.landsat_granule.acquisition_date
         )
 
         logger.info("Register LaSRC (rust) bands")
-        written = write_landsat_toa_bt(espa_xml)
-        bands = (*written, *LANDSAT_SR_BANDS)
+        # OLI-only scenes have no thermal bands
+        thermal = [
+            name
+            for name in ("bt_band10", "bt_band11")
+            if (granule_dir / f"{product_id}_{name}.img").exists()
+        ]
+        bands = ("toa_band9", *thermal, *LANDSAT_SR_BANDS)
         try:
             register_lasrc_bands(
                 espa_xml,
