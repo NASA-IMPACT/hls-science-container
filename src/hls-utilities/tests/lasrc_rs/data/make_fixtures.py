@@ -4,9 +4,9 @@ Copy C LaSRC ESPA XMLs as reference fixtures for the Rust LaSRC tests.
 
 Writes these files into --out:
 
-    landsat_c_lasrc.xml           ESPA XML after C LaSRC (Landsat)
-    sentinel_c_lasrc.xml          ESPA XML after C LaSRC (Sentinel-2); only
-                                  written when --c-sentinel-dir is given
+- ``landsat_c_lasrc.xml``: ESPA XML after C LaSRC (Landsat)
+- ``sentinel_c_lasrc.xml``: ESPA XML after C LaSRC (Sentinel-2); only written
+  when --c-sentinel-dir is given
 
 Inputs are kept working directories:
 

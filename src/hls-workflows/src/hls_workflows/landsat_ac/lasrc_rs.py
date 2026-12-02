@@ -1,7 +1,7 @@
 """Rust LaSRC tasks for the Landsat AC pipeline.
 
-``RunLaSRCRust`` followed by ``RegisterLaSRC`` replace C's ``RunLaSRC`` and
-leave the granule directory as C LaSRC would, so downstream tasks are unchanged.
+``RunLaSRCRust`` followed by ``RegisterLaSRC`` leave the granule directory as
+C LaSRC would, so downstream tasks see the same files and ESPA XML.
 """
 
 from __future__ import annotations
@@ -10,11 +10,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from hls_utilities.lasrc_rs.register import (
-    LANDSAT_SR_BANDS,
-    read_product_id,
-    register_lasrc_bands,
-)
+from hls_utilities.lasrc_rs.register import landsat_bands, register_lasrc_bands
 from hls_workflows.base import Asset, AssetBundle, Task, TaskFailure
 from hls_workflows.common.lasrc_aux import (
     require_viirs_era,
@@ -80,29 +76,20 @@ class RegisterLaSRC(Task):
     def run(self, inputs: AssetBundle) -> dict[Asset[bool], bool]:
         config: EnvConfig = inputs[CONFIG]
         espa_xml: Path = inputs[ESPA_XML]
-        granule_dir = espa_xml.parent
-        product_id = read_product_id(espa_xml)
 
         aux_files = resolve_lasrc_aux_paths(
             is_sentinel=False, acquisition=config.landsat_granule.acquisition_date
         )
 
         logger.info("Register LaSRC (rust) bands")
-        # OLI-only scenes have no thermal bands
-        thermal = [
-            name
-            for name in ("bt_band10", "bt_band11")
-            if (granule_dir / f"{product_id}_{name}.img").exists()
-        ]
-        bands = ("toa_band9", *thermal, *LANDSAT_SR_BANDS)
         try:
             register_lasrc_bands(
                 espa_xml,
-                bands,
+                landsat_bands(espa_xml),
                 app_version=espa_app_version(),
                 aux_source=aux_files["wv_oz_hdf"].name,
             )
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, ValueError) as exc:
             raise TaskFailure(str(exc)) from exc
 
         return {LASRC_DONE: True}

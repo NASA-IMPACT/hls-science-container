@@ -1,8 +1,8 @@
 """Register LaSRC output bands in an ESPA XML.
 
-C LaSRC (espa-surface-reflectance v3.5.1.0) appends one ``<band>`` per output
-to the ESPA XML after writing it. Rust LaSRC writes only the ``.img`` files, so
-the same ``<band>`` entries are appended here, field for field.
+Rust LaSRC writes ENVI ``.img`` outputs. These helpers append the ``<band>``
+entries for them to the ESPA XML, field for field as C LaSRC
+(espa-surface-reflectance v3.5.1.0) does.
 """
 
 import os
@@ -210,14 +210,30 @@ def _short_name(band: etree._Element, ns: str, n_keep: int) -> str:
     return str(band.findtext(f"{{{ns}}}short_name"))[:n_keep]
 
 
-def read_product_id(espa_xml: Path) -> str:
-    """Return ``global_metadata/product_id`` of an ESPA XML."""
+def _read_global(espa_xml: Path, tag: str) -> str:
     ns = {"e": "http://espa.cr.usgs.gov/v2"}
     return str(
         etree.parse(str(espa_xml)).xpath(
-            "string(//e:global_metadata/e:product_id)", namespaces=ns
+            f"string(//e:global_metadata/e:{tag})", namespaces=ns
         )
     )
+
+
+def read_product_id(espa_xml: Path) -> str:
+    """Return ``global_metadata/product_id`` of an ESPA XML."""
+    return _read_global(espa_xml, "product_id")
+
+
+def landsat_bands(espa_xml: Path) -> tuple[str, ...]:
+    """LaSRC output bands of a Landsat scene, in C's order.
+
+    - ``toa_band9``
+    - ``bt_band10`` and ``bt_band11`` when the instrument includes TIRS
+    - ``sr_band1`` .. ``sr_band7``
+    """
+    instrument = _read_global(espa_xml, "instrument")
+    thermal = ("bt_band10", "bt_band11") if "TIRS" in instrument else ()
+    return ("toa_band9", *thermal, *LANDSAT_SR_BANDS)
 
 
 def register_lasrc_bands(
@@ -233,8 +249,7 @@ def register_lasrc_bands(
     ``sr_aerosol`` and ``sr_aerosol_qa``. The XML band order is also the HDF SDS
     order, so pass names in C's order:
 
-    - Landsat: ``toa_band9``, then ``bt_band10`` / ``bt_band11`` if written,
-      then ``sr_band*``
+    - Landsat: ``landsat_bands(espa_xml)``
     - Sentinel-2: ``sr_band*``
 
     Parameters
@@ -337,7 +352,8 @@ def register_lasrc_bands(
     for name, spec in specs.items():
         bands_el.append(_band_element(name, spec, scene))
 
-    # Same steps as espa.Metadata.write, without its cwd-relative temp name
+    # Mirrors espa.Metadata.write, with the temp file beside the XML so the
+    # replace stays on one filesystem whatever the cwd
     mm.validate()
     tmp = espa_xml.with_name(f"temp_ESPA_XML_{espa_xml.name}")
     with open(tmp, "wb") as fd:
