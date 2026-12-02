@@ -143,13 +143,13 @@ def test_sentinel_registration_structure(tmp_path: Path) -> None:
         assert band.findtext("e:file_name", namespaces=NS) == f"{product_id}_{name}.img"
         if name == "sr_aerosol":
             assert float(_attr(band, "scale_factor")) == enc.SCALE_FACTOR_AERO
-            assert int(_attr(band, "fill_value")) == enc.FILL_VALUE_AERO
+            assert int(_attr(band, "fill_value")) == enc.AERO_FILL_VALUE
         elif name == "sr_aerosol_qa":
             assert band.get("fill_value") == "1"
         else:
             assert float(_attr(band, "scale_factor")) == enc.SCALE_FACTOR_REFL
             assert float(_attr(band, "add_offset")) == enc.OFFSET_REFL
-            assert int(_attr(band, "fill_value")) == enc.FILL_VALUE
+            assert int(_attr(band, "fill_value")) == enc.SR_FILL_VALUE
             assert band.get("source") == aux
             assert band.findtext("e:level1_filename", namespaces=NS) == b01.findtext(
                 "e:level1_filename", namespaces=NS
