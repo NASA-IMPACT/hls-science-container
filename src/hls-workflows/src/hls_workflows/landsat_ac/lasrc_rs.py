@@ -10,7 +10,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from hls_utilities.register_lasrc_bands import (
+from hls_utilities.lasrc_rs.register import (
     LANDSAT_SR_BANDS,
     read_product_id,
     register_lasrc_bands,

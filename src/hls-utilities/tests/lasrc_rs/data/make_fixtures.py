@@ -20,9 +20,9 @@ Inputs are kept working directories:
     # Rust Landsat: output dir holds <product_id>_sr_band4.img
     hls-workflows lasrc --granule <id> --lasrc-version rust
 
-    pixi run -e debug python src/hls-utilities/tests/data/lasrc/make_fixtures.py \\
+    pixi run -e debug python src/hls-utilities/tests/lasrc_rs/data/make_fixtures.py \\
         --c-landsat-dir <dir> --c-sentinel-dir <dir> --rust-landsat-dir <dir> \\
-        --row 4000 --col 0 --out src/hls-utilities/tests/data/lasrc
+        --row 4000 --col 0 --out src/hls-utilities/tests/lasrc_rs/data
 """
 
 from __future__ import annotations

@@ -18,9 +18,9 @@ from hls_workflows.landsat_ac.assets import (
     EnvConfig,
 )
 
-UTIL_TESTS = Path(__file__).parents[3] / "hls-utilities" / "tests" / "data"
-FIXTURE = UTIL_TESTS / "lasrc" / "landsat_c_lasrc.xml"
-SCHEMA = UTIL_TESTS / "espa_internal_metadata_v2_2.xsd"
+UTIL_TESTS = Path(__file__).parents[3] / "hls-utilities" / "tests"
+FIXTURE = UTIL_TESTS / "lasrc_rs" / "data" / "landsat_c_lasrc.xml"
+SCHEMA = UTIL_TESTS / "data" / "espa_internal_metadata_v2_2.xsd"
 PRODUCT_ID = "LC08_L1TP_184033_20260103_20260107_02_T1"
 AUX_NAME = "VJ104ANC.A2026003.002.2026004112957.h5"
 STRIPPED = {"sr_refl", "toa_refl", "toa_bt"}

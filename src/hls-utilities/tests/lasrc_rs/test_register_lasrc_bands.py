@@ -4,17 +4,16 @@ from pathlib import Path
 import pytest
 from lxml import etree
 
-from hls_utilities import lasrc_encoding as enc
-from hls_utilities.register_lasrc_bands import (
+from hls_utilities.lasrc_rs import encoding as enc
+from hls_utilities.lasrc_rs.register import (
     LANDSAT_SR_BANDS,
-    LANDSAT_TOA_BT_BANDS,
     SENTINEL_SR_BANDS,
     read_product_id,
     register_lasrc_bands,
 )
 
-TEST_DATA = Path(__file__).parent / "data"
-LASRC_DATA = TEST_DATA / "lasrc"
+TEST_DATA = Path(__file__).parents[1] / "data"
+LASRC_DATA = Path(__file__).parent / "data"
 NS = {"e": "http://espa.cr.usgs.gov/v2"}
 LASRC_PRODUCTS = {"sr_refl", "toa_refl", "toa_bt"}
 PRODUCTION_DATE = "{http://espa.cr.usgs.gov/v2}production_date"
@@ -159,7 +158,6 @@ def test_sentinel_registration_structure(tmp_path: Path) -> None:
 
 def test_band_name_constants() -> None:
     assert LANDSAT_SR_BANDS == tuple(f"sr_band{i}" for i in range(1, 8))
-    assert LANDSAT_TOA_BT_BANDS == ("toa_band9", "bt_band10", "bt_band11")
     assert SENTINEL_SR_BANDS[8] == "sr_band8a"
     assert len(SENTINEL_SR_BANDS) == 13
 
