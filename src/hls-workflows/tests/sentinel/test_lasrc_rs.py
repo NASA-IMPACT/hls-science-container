@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 from lxml import etree
 
-from hls_utilities.register_lasrc_bands import SENTINEL_SR_BANDS
+from hls_utilities.lasrc_rs.register import SENTINEL_SR_BANDS
 from hls_workflows.sentinel import lasrc_rs
 from hls_workflows.sentinel.assets import (
     CONFIG,
@@ -17,11 +17,11 @@ from hls_workflows.sentinel.assets import (
     rust_lasrc_dir_asset,
 )
 
-UTIL_TESTS = Path(__file__).parents[3] / "hls-utilities" / "tests" / "data"
+UTIL_TESTS = Path(__file__).parents[3] / "hls-utilities" / "tests"
 # Real S2 ESPA XML from a C `sentinel` run with the working dir kept, taken just
 # before LaSRC (<SAFE>/<product_id>.xml after PrepareEspaInput).
-FIXTURE = UTIL_TESTS / "lasrc" / "sentinel_espa_pre_lasrc.xml"
-SCHEMA = UTIL_TESTS / "espa_internal_metadata_v2_2.xsd"
+FIXTURE = UTIL_TESTS / "lasrc_rs" / "data" / "sentinel_espa_pre_lasrc.xml"
+SCHEMA = UTIL_TESTS / "data" / "espa_internal_metadata_v2_2.xsd"
 GRANULE_ID = "S2B_MSIL1C_20260124T092241_N0511_R093_T38PNC_20260124T112233"
 PRODUCT_ID = "S2B_MSI_L1C_T38PNC_20260124_20260124"
 AUX_NAME = "VJ104ANC.A2026024.002.2026025112957.h5"

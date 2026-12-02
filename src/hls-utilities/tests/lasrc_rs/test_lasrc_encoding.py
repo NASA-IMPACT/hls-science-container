@@ -2,13 +2,13 @@ from pathlib import Path
 
 import numpy as np
 
-from hls_utilities.lasrc_encoding import (
+from hls_utilities.lasrc_rs.encoding import (
     MAX_VALID_REFL,
     MIN_VALID_REFL,
     decode_reflectance,
 )
 
-DATA = Path(__file__).parent / "data" / "lasrc"
+DATA = Path(__file__).parent / "data"
 
 
 def test_rust_sr_decodes_into_valid_range() -> None:

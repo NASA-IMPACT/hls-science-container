@@ -11,7 +11,7 @@ import logging
 import shutil
 from dataclasses import dataclass
 
-from hls_utilities.register_lasrc_bands import (
+from hls_utilities.lasrc_rs.register import (
     AERO_BAND,
     AERO_QA_BAND,
     SENTINEL_SR_BANDS,
