@@ -94,10 +94,11 @@ def test_register_landsat_band_order(
     ]
 
 
-def test_register_landsat_without_thermal(
+def test_register_oli_only_scene_has_no_thermal(
     granule: tuple[Path, EnvConfig],
 ) -> None:
     xml, config = granule
+    xml.write_text(xml.read_text().replace(">OLI_TIRS<", ">OLI<"))
     for name in ("bt_band10", "bt_band11"):
         (xml.parent / f"{PRODUCT_ID}_{name}.img").unlink()
 
@@ -110,16 +111,28 @@ def test_register_landsat_without_thermal(
     assert not {"bt_band10", "bt_band11"} & set(names)
 
 
+@pytest.mark.parametrize("name", ["sr_band3", "bt_band10"])
 def test_register_fails_when_band_file_missing(
-    granule: tuple[Path, EnvConfig],
+    granule: tuple[Path, EnvConfig], name: str
 ) -> None:
     xml, config = granule
-    (xml.parent / f"{PRODUCT_ID}_sr_band3.img").unlink()
+    (xml.parent / f"{PRODUCT_ID}_{name}.img").unlink()
 
-    with pytest.raises(TaskFailure, match="sr_band3"):
+    with pytest.raises(TaskFailure, match=name):
         lasrc_rs.RegisterLaSRC("RegisterLaSRC").run(
             {CONFIG: config, ESPA_XML: xml, RUST_LASRC_DONE: True}
         )
+
+
+def test_register_fails_when_already_registered(
+    granule: tuple[Path, EnvConfig],
+) -> None:
+    xml, config = granule
+    inputs = {CONFIG: config, ESPA_XML: xml, RUST_LASRC_DONE: True}
+    lasrc_rs.RegisterLaSRC("RegisterLaSRC").run(inputs)
+
+    with pytest.raises(TaskFailure, match="already"):
+        lasrc_rs.RegisterLaSRC("RegisterLaSRC").run(inputs)
 
 
 def test_run_rejects_pre_viirs_acquisition(

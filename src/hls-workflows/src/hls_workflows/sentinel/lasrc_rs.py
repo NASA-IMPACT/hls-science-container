@@ -1,8 +1,8 @@
 """Rust LaSRC tasks for the Sentinel-2 pipeline.
 
-``RunLaSRCRust``, ``PrepareEspaInputAfterRust`` and ``RegisterLaSRC`` replace
-C's ``PrepareEspaInput`` -> ``RunLaSRC`` and leave the granule directory as C
-LaSRC would, so downstream tasks are unchanged.
+``RunLaSRCRust``, ``PrepareEspaInputAfterRust`` and ``RegisterLaSRC`` leave
+the granule directory as C LaSRC would, so downstream tasks see the same files
+and ESPA XML.
 """
 
 from __future__ import annotations
@@ -134,6 +134,15 @@ class RegisterLaSRC(MappedTask):
         prefix = qa_files[0].name.removesuffix(_AERO_QA_SUFFIX)
 
         names = (*SENTINEL_SR_BANDS, AERO_BAND, AERO_QA_BAND)
+        missing = [
+            f"{prefix}_{name}.img"
+            for name in names
+            if not (rust_dir / f"{prefix}_{name}.img").exists()
+        ]
+        if missing:
+            raise TaskFailure(
+                f"Missing LaSRC outputs in {rust_dir}: {', '.join(missing)}"
+            )
         for name in names:
             for suffix in _FILE_SUFFIXES:
                 src = rust_dir / f"{prefix}_{name}{suffix}"
@@ -153,7 +162,7 @@ class RegisterLaSRC(MappedTask):
                 app_version=espa_app_version(),
                 aux_source=aux["wv_oz_hdf"].name,
             )
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, ValueError) as exc:
             raise TaskFailure(str(exc)) from exc
 
         return {
