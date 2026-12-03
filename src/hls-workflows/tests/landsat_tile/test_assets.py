@@ -57,12 +57,21 @@ def test_vi_path_lives_in_output_bucket(config: EnvConfig) -> None:
     assert path.key == f"L30_VI/data/2020001/{VI_GRANULE_ID}"
 
 
+def test_claim_path(config: EnvConfig) -> None:
+    path = config.claim_path(GRANULE_ID)
+
+    assert path.bucket == "test-output-bucket"
+    assert path.key == f"claims/L30/2020001/{GRANULE_ID}.claim.json"
+    assert not path.key.endswith(".v2.0.json")
+
+
 def test_path_keys_are_bare(config: EnvConfig) -> None:
     """No path key may carry a scheme or bucket (would corrupt upload keys)."""
     paths = [
         config.gibs_path,
         config.output_path(GRANULE_ID),
         config.vi_path(VI_GRANULE_ID),
+        config.claim_path(GRANULE_ID),
     ]
     for path in paths:
         assert not path.key.startswith("s3://")

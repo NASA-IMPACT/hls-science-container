@@ -37,6 +37,8 @@ class EnvConfig:
         GIBS output bucket.
     debug_bucket : str | None
         Optional debug bucket.
+    replace_existing : bool
+        Re-upload a granule whose upload claim another job completed.
     """
 
     job_id: str
@@ -50,6 +52,16 @@ class EnvConfig:
     gibs_bucket: str
     working_dir: Path
     debug_bucket: str | None = None
+    replace_existing: bool = False
+
+    def claim_path(self, granule_id: str) -> S3Path:
+        """Upload claim object for a given granule.
+
+        The key must not end in ``.v2.0.json``: product manifests are
+        forwarded to LPDAAC by S3 notifications matching that suffix.
+        """
+        key = f"claims/L30/{self.date.strftime('%Y%j')}/{granule_id}.claim.json"
+        return S3Path(self.output_bucket, key)
 
     def output_path(self, granule_id: str) -> S3Path:
         """Main HLS product output location for a given granule.

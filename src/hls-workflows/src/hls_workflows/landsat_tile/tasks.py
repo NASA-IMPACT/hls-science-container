@@ -16,6 +16,7 @@ from hls_workflows.base import (
     Task,
     TaskFailure,
 )
+from hls_workflows.common.claim import claimed_upload
 from hls_workflows.common.utils import run_command
 from hls_workflows.granules import HlsGranule
 from hls_workflows.utils import validate_command
@@ -125,6 +126,7 @@ class EnvSource(DataSource):
             gibs_bucket=os.environ["GIBS_OUTPUT_BUCKET"],
             working_dir=working_dir,
             debug_bucket=os.environ.get("DEBUG_BUCKET"),
+            replace_existing=os.getenv("REPLACE_EXISTING", "false").lower() == "true",
         )
 
         if config.working_dir.exists() and self.purge_working_dir:
@@ -766,14 +768,20 @@ class UploadAll(Task):
         manifest_file: Path,
     ) -> None:
         """Helper to handle all production upload logic."""
-        logger.info("Uploading main product to S3")
-        self._upload_main_product(s3, config, granule_id, manifest_file)
+        with claimed_upload(
+            s3,
+            config.claim_path(granule_id),
+            config.job_id,
+            replace_complete=config.replace_existing,
+        ):
+            logger.info("Uploading main product to S3")
+            self._upload_main_product(s3, config, granule_id, manifest_file)
 
-        logger.info("Uploading GIBS tiles")
-        self._upload_gibs(s3, config, gibs_dir)
+            logger.info("Uploading GIBS tiles")
+            self._upload_gibs(s3, config, gibs_dir)
 
-        logger.info("Uploading VI files")
-        self._upload_vi(s3, config, granule_id, vi_dir)
+            logger.info("Uploading VI files")
+            self._upload_vi(s3, config, granule_id, vi_dir)
 
     def _upload_main_product(
         self,
