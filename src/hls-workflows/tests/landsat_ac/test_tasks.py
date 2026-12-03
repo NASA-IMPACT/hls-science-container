@@ -1,3 +1,5 @@
+import datetime as dt
+import json
 from collections.abc import Generator
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -8,7 +10,7 @@ import pytest
 if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
-from hls_workflows.base import TaskFailure
+from hls_workflows.base import AssetBundle, TaskFailure
 from hls_workflows.landsat_ac import tasks
 from hls_workflows.landsat_ac.assets import (
     CONFIG,
@@ -83,6 +85,7 @@ def test_env_source(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     assert cfg.job_id == JOB_ID
     assert cfg.granule == GRANULE
     assert cfg.granule_dir.exists()
+    assert cfg.replace_existing is False
 
 
 def test_download_granule(
@@ -280,27 +283,71 @@ def test_add_fmask_sds(mock_binaries: Path, mock_config: EnvConfig) -> None:
     assert outputs[FINAL_HDF].name == "OUTPUT_GRANULE.hdf"
 
 
-def test_upload_results(mocked_aws: None, mock_config) -> None:
+@pytest.fixture
+def upload_inputs(mocked_aws: None, mock_config: EnvConfig) -> AssetBundle:
     s3: S3Client = boto3.client("s3", region_name="us-east-1")
     s3.create_bucket(Bucket=BUCKET_OUT)
 
     final_hdf = mock_config.granule_dir / "output.hdf"
     final_hdf.touch()
 
-    meta = ProcessingMetadata(output_name="output", bucket_key="2020/001")
+    return {
+        CONFIG: mock_config,
+        METADATA: ProcessingMetadata(output_name="output", bucket_key="2020/001"),
+        FINAL_HDF: final_hdf,
+        GRANULE_DIR: mock_config.granule_dir,
+    }
 
-    task = UploadResults("test_upload")
-    outputs = task.run(
-        {
-            CONFIG: mock_config,
-            METADATA: meta,
-            FINAL_HDF: final_hdf,
-            GRANULE_DIR: mock_config.granule_dir,
-        }
+
+def _put_claim(s3: "S3Client", status: str) -> None:
+    updated_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = {"job_id": "other-job", "status": status, "updated_at": updated_at}
+    s3.put_object(
+        Bucket=BUCKET_OUT,
+        Key="claims/2020/001.claim.json",
+        Body=json.dumps(body).encode(),
     )
 
-    assert outputs[UPLOAD_COMPLETE] is True
 
-    objs = s3.list_objects(Bucket=BUCKET_OUT)
-    keys = [o["Key"] for o in objs.get("Contents", [])]
-    assert "2020/001/output.hdf" in keys
+def _keys(s3: "S3Client") -> list[str]:
+    return [o["Key"] for o in s3.list_objects(Bucket=BUCKET_OUT).get("Contents", [])]
+
+
+def test_upload_results(upload_inputs: AssetBundle) -> None:
+    s3: S3Client = boto3.client("s3", region_name="us-east-1")
+
+    outputs = UploadResults("test_upload").run(upload_inputs)
+
+    assert outputs[UPLOAD_COMPLETE] is True
+    assert "2020/001/output.hdf" in _keys(s3)
+    claim = s3.get_object(Bucket=BUCKET_OUT, Key="claims/2020/001.claim.json")
+    assert json.loads(claim["Body"].read())["status"] == "complete"
+
+
+def test_upload_results_exits_0_when_scene_already_uploaded(
+    upload_inputs: AssetBundle,
+) -> None:
+    s3: S3Client = boto3.client("s3", region_name="us-east-1")
+    _put_claim(s3, "complete")
+
+    with pytest.raises(TaskFailure) as e:
+        UploadResults("test_upload").run(upload_inputs)
+
+    assert e.value.exit_code == 0
+    assert _keys(s3) == ["claims/2020/001.claim.json"]
+
+
+def test_upload_results_exits_1_when_other_upload_outlasts_wait(
+    upload_inputs: AssetBundle,
+) -> None:
+    s3: S3Client = boto3.client("s3", region_name="us-east-1")
+    _put_claim(s3, "running")
+
+    task = UploadResults(
+        "test_upload", claim_wait_seconds=0.05, claim_poll_seconds=0.01
+    )
+    with pytest.raises(TaskFailure) as e:
+        task.run(upload_inputs)
+
+    assert e.value.exit_code == 1
+    assert _keys(s3) == ["claims/2020/001.claim.json"]

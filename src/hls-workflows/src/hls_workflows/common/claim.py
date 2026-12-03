@@ -363,6 +363,7 @@ def claimed_upload(
     *,
     replace_complete: bool = False,
     wait_seconds: float = 0,
+    poll_seconds: float = POLL_SECONDS,
 ) -> Iterator[Claim]:
     """Run the body as the claim's sole writer, or stop the pipeline.
 
@@ -382,6 +383,8 @@ def claimed_upload(
     wait_seconds : float
         How long to wait for another job's ``running`` claim. With 0, a
         ``running`` claim stops the pipeline at once.
+    poll_seconds : float
+        Interval between polls while waiting.
 
     Raises
     ------
@@ -398,6 +401,7 @@ def claimed_upload(
             path,
             job_id,
             wait_seconds=wait_seconds,
+            poll_seconds=poll_seconds,
             replace_complete=replace_complete,
         )
     except ClaimHeld as e:

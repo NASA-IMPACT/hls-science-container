@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from hls_workflows.base import Asset
+from hls_workflows.common import S3Path
 from hls_workflows.granules import LandsatGranule
 
 
@@ -31,6 +32,8 @@ class EnvConfig:
         Local, granule-specific processing directory
     debug_bucket : str | None
         Optional S3 bucket for debug outputs.
+    replace_existing : bool
+        Re-upload a scene whose upload claim another job completed.
     """
 
     job_id: str
@@ -42,6 +45,11 @@ class EnvConfig:
     working_dir: Path
     granule_dir: Path
     debug_bucket: str | None = None
+    replace_existing: bool = False
+
+    def claim_path(self, bucket_key: str) -> S3Path:
+        """Upload claim object for the outputs under ``bucket_key``."""
+        return S3Path(self.output_bucket, f"claims/{bucket_key}.claim.json")
 
     @property
     def landsat_granule(self) -> LandsatGranule:
