@@ -16,6 +16,7 @@ from hls_workflows.common.claim import (
     ClaimContention,
     ClaimHeld,
     ClaimLost,
+    ClaimRecord,
     ClaimStatus,
     acquire_claim,
     claimed_upload,
@@ -78,6 +79,19 @@ def test_second_if_none_match_put_is_rejected(s3):
     with pytest.raises(ClientError) as e:
         s3.put_object(Bucket=BUCKET, Key="k", Body=b"b", IfNoneMatch="*")
     assert e.value.response["Error"]["Code"] == "PreconditionFailed"
+
+
+def test_claim_record_round_trips():
+    record = ClaimRecord(job_id="job-a", status=ClaimStatus.FAILED, updated_at=T0)
+    assert ClaimRecord.parse(record.to_json()) == record
+
+
+@pytest.mark.parametrize(
+    "content", [b"not json", b"[]", b'{"status": "running"}', b'{"status": "bogus"}']
+)
+def test_claim_record_parse_rejects_invalid(content):
+    with pytest.raises(ValueError):
+        ClaimRecord.parse(content)
 
 
 def test_acquire_when_absent_creates_running_claim(s3):

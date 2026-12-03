@@ -103,11 +103,130 @@ class ClaimContention(RuntimeError):
     """Conditional writes of the claim kept losing races."""
 
 
+class ClaimConflict(Exception):
+    """A conditional write of a claim lost to another writer."""
+
+
 @dataclass(frozen=True)
-class _Record:
-    status: ClaimStatus
+class ClaimRecord:
+    """Contents of a claim object.
+
+    Attributes
+    ----------
+    job_id : str
+        ID of the job that last wrote the claim.
+    status : ClaimStatus
+        Status of that job's upload.
+    updated_at : datetime
+        When the claim was last written (aware, UTC).
+    """
+
     job_id: str
+    status: ClaimStatus
     updated_at: dt.datetime
+
+    @classmethod
+    def parse(cls, body: bytes) -> ClaimRecord:
+        """Parse a claim object's body.
+
+        Raises
+        ------
+        ValueError
+            ``body`` is not a valid claim record.
+        """
+        try:
+            data = json.loads(body)
+            return cls(
+                job_id=str(data["job_id"]),
+                status=ClaimStatus(data["status"]),
+                updated_at=dt.datetime.strptime(
+                    data["updated_at"], _TIME_FORMAT
+                ).replace(tzinfo=dt.UTC),
+            )
+        except (ValueError, KeyError, TypeError) as e:
+            raise ValueError(f"Invalid claim record: {body[:200]!r}") from e
+
+    def to_json(self) -> bytes:
+        """Serialize to a claim object's body."""
+        data = {
+            "job_id": self.job_id,
+            "status": str(self.status),
+            "updated_at": self.updated_at.astimezone(dt.UTC).strftime(_TIME_FORMAT),
+        }
+        return json.dumps(data, sort_keys=True).encode()
+
+
+@dataclass(frozen=True)
+class StoredClaimRecord:
+    """A claim object as read from S3.
+
+    Attributes
+    ----------
+    etag : str
+        ETag of the object, for a conditional replace.
+    record : ClaimRecord | None
+        Parsed contents, or None if the body is not a valid claim record.
+    """
+
+    etag: str
+    record: ClaimRecord | None
+
+
+@dataclass(frozen=True)
+class ClaimRecordStore:
+    """Reads and conditionally writes claim objects in S3."""
+
+    s3: S3Client
+
+    def read(self, path: S3Path) -> StoredClaimRecord | None:
+        """Read the claim at ``path``, or return None if there is none."""
+        try:
+            response = self.s3.get_object(Bucket=path.bucket, Key=path.key)
+        except ClientError as e:
+            if _error_code(e) in ("NoSuchKey", "404"):
+                return None
+            raise
+        body = response["Body"].read()
+        try:
+            record: ClaimRecord | None = ClaimRecord.parse(body)
+        except ValueError:
+            record = None
+        return StoredClaimRecord(etag=response["ETag"], record=record)
+
+    def create(self, path: S3Path, record: ClaimRecord) -> str:
+        """Write ``record`` if no claim exists at ``path``; return the new ETag.
+
+        Raises
+        ------
+        ClaimConflict
+            A claim already exists.
+        """
+        return self._put(path, record, IfNoneMatch="*")
+
+    def replace(self, path: S3Path, record: ClaimRecord, etag: str) -> str:
+        """Overwrite the claim at ``path`` if its ETag is ``etag``; return the new ETag.
+
+        Raises
+        ------
+        ClaimConflict
+            The claim was changed or deleted since ``etag`` was read.
+        """
+        return self._put(path, record, IfMatch=etag)
+
+    def _put(self, path: S3Path, record: ClaimRecord, **condition: str) -> str:
+        try:
+            response = self.s3.put_object(
+                Bucket=path.bucket,
+                Key=path.key,
+                Body=record.to_json(),
+                ContentType="application/json",
+                **condition,  # type: ignore[arg-type]
+            )
+        except ClientError as e:
+            if _error_code(e) in _CONFLICT_CODES:
+                raise ClaimConflict(f"Claim {path.uri} changed: {e}") from e
+            raise
+        return response["ETag"]
 
 
 def _utcnow() -> dt.datetime:
@@ -116,54 +235,6 @@ def _utcnow() -> dt.datetime:
 
 def _error_code(error: ClientError) -> str:
     return str(error.response.get("Error", {}).get("Code", ""))
-
-
-def _parse(body: bytes) -> _Record | None:
-    try:
-        data = json.loads(body)
-        return _Record(
-            status=ClaimStatus(data["status"]),
-            job_id=str(data["job_id"]),
-            updated_at=dt.datetime.strptime(data["updated_at"], _TIME_FORMAT).replace(
-                tzinfo=dt.UTC
-            ),
-        )
-    except (ValueError, KeyError, TypeError):
-        return None
-
-
-def _read(s3: S3Client, path: S3Path) -> tuple[str, _Record | None] | None:
-    """Return the claim's ETag and parsed record (None if unparseable), or None if absent."""
-    try:
-        response = s3.get_object(Bucket=path.bucket, Key=path.key)
-    except ClientError as e:
-        if _error_code(e) in ("NoSuchKey", "404"):
-            return None
-        raise
-    return response["ETag"], _parse(response["Body"].read())
-
-
-def _write(
-    s3: S3Client,
-    path: S3Path,
-    job_id: str,
-    status: ClaimStatus,
-    now: Callable[[], dt.datetime],
-    condition: dict[str, str],
-) -> str:
-    body = {
-        "job_id": job_id,
-        "status": str(status),
-        "updated_at": now().astimezone(dt.UTC).strftime(_TIME_FORMAT),
-    }
-    response = s3.put_object(
-        Bucket=path.bucket,
-        Key=path.key,
-        Body=json.dumps(body, sort_keys=True).encode(),
-        ContentType="application/json",
-        **condition,  # type: ignore[arg-type]
-    )
-    return response["ETag"]
 
 
 def acquire_claim(
@@ -204,12 +275,11 @@ def acquire_claim(
     ClaimContention
         Every write in ``MAX_ATTEMPTS`` attempts lost a race with another writer.
     """
+    store = ClaimRecordStore(s3)
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        current = _read(s3, path)
-        if current is None:
-            condition = {"IfNoneMatch": "*"}
-        else:
-            etag, record = current
+        current = store.read(path)
+        if current is not None:
+            record = current.record
             if record is None:
                 logger.warning(f"Claim {path.uri} is unparseable; taking it over")
             elif record.status is ClaimStatus.RUNNING:
@@ -226,20 +296,21 @@ def acquire_claim(
                 logger.info(
                     f"Claim {path.uri} completed by job {record.job_id}; replacing it"
                 )
-            condition = {"IfMatch": etag}
 
+        mine = ClaimRecord(job_id=job_id, status=ClaimStatus.RUNNING, updated_at=now())
         try:
-            new_etag = _write(s3, path, job_id, ClaimStatus.RUNNING, now, condition)
-        except ClientError as e:
-            if _error_code(e) not in _CONFLICT_CODES:
-                raise
+            if current is None:
+                etag = store.create(path, mine)
+            else:
+                etag = store.replace(path, mine, current.etag)
+        except ClaimConflict:
             logger.info(
                 f"Claim {path.uri} changed during acquire (attempt {attempt}); re-reading"
             )
             continue
 
         logger.info(f"Acquired claim {path.uri} for job {job_id}")
-        return Claim(path=path, etag=new_etag, job_id=job_id)
+        return Claim(path=path, etag=etag, job_id=job_id)
 
     raise ClaimContention(
         f"Could not acquire claim {path.uri} after {MAX_ATTEMPTS} attempts"
@@ -316,19 +387,13 @@ def complete_claim(
     ClaimLost
         Another job changed the claim since ``claim`` was written.
     """
+    record = ClaimRecord(
+        job_id=claim.job_id, status=ClaimStatus.COMPLETE, updated_at=now()
+    )
     try:
-        _write(
-            s3,
-            claim.path,
-            claim.job_id,
-            ClaimStatus.COMPLETE,
-            now,
-            {"IfMatch": claim.etag},
-        )
-    except ClientError as e:
-        if _error_code(e) in _CONFLICT_CODES:
-            raise ClaimLost(f"Claim {claim.path.uri} was changed by another job") from e
-        raise
+        ClaimRecordStore(s3).replace(claim.path, record, claim.etag)
+    except ClaimConflict as e:
+        raise ClaimLost(f"Claim {claim.path.uri} was changed by another job") from e
     logger.info(f"Completed claim {claim.path.uri}")
 
 
@@ -340,16 +405,12 @@ def fail_claim(
     Never raises: this runs while another exception is propagating, and a
     claim left ``running`` is still taken over once its lease expires.
     """
+    record = ClaimRecord(
+        job_id=claim.job_id, status=ClaimStatus.FAILED, updated_at=now()
+    )
     try:
-        _write(
-            s3,
-            claim.path,
-            claim.job_id,
-            ClaimStatus.FAILED,
-            now,
-            {"IfMatch": claim.etag},
-        )
-    except ClientError as e:
+        ClaimRecordStore(s3).replace(claim.path, record, claim.etag)
+    except (ClaimConflict, ClientError) as e:
         logger.warning(f"Could not mark claim {claim.path.uri} failed: {e}")
     else:
         logger.info(f"Marked claim {claim.path.uri} failed")
