@@ -1,0 +1,297 @@
+from __future__ import annotations
+
+import datetime as dt
+import json
+
+import boto3
+import pytest
+from botocore.exceptions import ClientError
+from botocore.stub import Stubber
+
+from hls_workflows.base import TaskFailure
+from hls_workflows.common.assets import S3Path
+from hls_workflows.common.claim import (
+    LEASE_SECONDS,
+    MAX_ATTEMPTS,
+    ClaimContention,
+    ClaimHeld,
+    ClaimLost,
+    ClaimStatus,
+    acquire_claim,
+    claimed_upload,
+    complete_claim,
+    fail_claim,
+    wait_for_claim,
+)
+
+BUCKET = "output-bucket"
+PATH = S3Path(
+    BUCKET, "claims/L30/2026334/HLS.L30.T14RMV.2026334T170853.v2.0.claim.json"
+)
+T0 = dt.datetime(2026, 12, 2, 1, 20, tzinfo=dt.UTC)
+
+
+def at(when):
+    return lambda: when
+
+
+def body(s3):
+    return json.loads(s3.get_object(Bucket=BUCKET, Key=PATH.key)["Body"].read())
+
+
+def put_claim(s3, status, job_id="job-a", updated_at=T0):
+    s3.put_object(
+        Bucket=BUCKET,
+        Key=PATH.key,
+        Body=json.dumps(
+            {
+                "job_id": job_id,
+                "status": status,
+                "updated_at": updated_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+        ).encode(),
+    )
+
+
+class FakeClock:
+    def __init__(self, start):
+        self.now = start
+        self.sleeps = []
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.now += dt.timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def s3(s3_client):
+    s3_client.create_bucket(Bucket=BUCKET)
+    return s3_client
+
+
+def test_second_if_none_match_put_is_rejected(s3):
+    # Guards the test backend itself: moto must enforce conditional writes.
+    s3.put_object(Bucket=BUCKET, Key="k", Body=b"a", IfNoneMatch="*")
+    with pytest.raises(ClientError) as e:
+        s3.put_object(Bucket=BUCKET, Key="k", Body=b"b", IfNoneMatch="*")
+    assert e.value.response["Error"]["Code"] == "PreconditionFailed"
+
+
+def test_acquire_when_absent_creates_running_claim(s3):
+    claim = acquire_claim(s3, PATH, "job-a", now=at(T0))
+    assert claim.job_id == "job-a" and claim.path == PATH
+    assert body(s3) == {
+        "job_id": "job-a",
+        "status": "running",
+        "updated_at": "2026-12-02T01:20:00Z",
+    }
+
+
+def test_acquire_while_fresh_running_raises_held(s3):
+    acquire_claim(s3, PATH, "job-a", now=at(T0))
+    with pytest.raises(ClaimHeld) as e:
+        acquire_claim(
+            s3, PATH, "job-b", now=at(T0 + dt.timedelta(seconds=LEASE_SECONDS - 1))
+        )
+    assert e.value.status is ClaimStatus.RUNNING and e.value.job_id == "job-a"
+
+
+def test_acquire_takes_over_stale_running_claim(s3):
+    acquire_claim(s3, PATH, "job-a", now=at(T0))
+    claim = acquire_claim(
+        s3, PATH, "job-b", now=at(T0 + dt.timedelta(seconds=LEASE_SECONDS))
+    )
+    assert claim.job_id == "job-b" and body(s3)["job_id"] == "job-b"
+
+
+def test_acquire_complete_claim_raises_held(s3):
+    complete_claim(s3, acquire_claim(s3, PATH, "job-a", now=at(T0)), now=at(T0))
+    with pytest.raises(ClaimHeld) as e:
+        acquire_claim(s3, PATH, "job-b", now=at(T0 + dt.timedelta(days=30)))
+    assert e.value.status is ClaimStatus.COMPLETE
+
+
+def test_acquire_replaces_complete_claim_when_asked(s3):
+    complete_claim(s3, acquire_claim(s3, PATH, "job-a", now=at(T0)), now=at(T0))
+    claim = acquire_claim(s3, PATH, "job-b", replace_complete=True, now=at(T0))
+    assert claim.job_id == "job-b" and body(s3)["status"] == "running"
+
+
+def test_replace_complete_still_respects_fresh_running_claim(s3):
+    acquire_claim(s3, PATH, "job-a", now=at(T0))
+    with pytest.raises(ClaimHeld):
+        acquire_claim(s3, PATH, "job-b", replace_complete=True, now=at(T0))
+
+
+def test_acquire_takes_over_failed_claim(s3):
+    fail_claim(s3, acquire_claim(s3, PATH, "job-a", now=at(T0)), now=at(T0))
+    assert body(s3)["status"] == "failed"
+    assert acquire_claim(s3, PATH, "job-b", now=at(T0)).job_id == "job-b"
+
+
+@pytest.mark.parametrize(
+    "content", [b"not json", b'{"status": "running"}', b'{"status": "bogus"}']
+)
+def test_acquire_takes_over_unparseable_claim(s3, content):
+    s3.put_object(Bucket=BUCKET, Key=PATH.key, Body=content)
+    assert acquire_claim(s3, PATH, "job-b", now=at(T0)).job_id == "job-b"
+
+
+def test_acquire_after_lost_race_raises_held(s3, monkeypatch):
+    # job-a's put lands between job-b's read (absent) and job-b's IfNoneMatch put.
+    real_put = s3.put_object
+    calls = []
+
+    def racing_put(**kw):
+        calls.append(kw)
+        if len(calls) == 1:
+            put_claim(s3, "running", job_id="job-a")
+        return real_put(**kw)
+
+    monkeypatch.setattr(s3, "put_object", racing_put)
+    with pytest.raises(ClaimHeld) as e:
+        acquire_claim(s3, PATH, "job-b", now=at(T0))
+    assert e.value.job_id == "job-a"
+
+
+def test_acquire_raises_contention_after_max_attempts():
+    s3 = boto3.client(
+        "s3",
+        region_name="us-east-1",
+        aws_access_key_id="x",
+        aws_secret_access_key="x",
+    )
+    with Stubber(s3) as stub:
+        for _ in range(MAX_ATTEMPTS):
+            stub.add_client_error(
+                "get_object", service_error_code="NoSuchKey", http_status_code=404
+            )
+            stub.add_client_error(
+                "put_object",
+                service_error_code="ConditionalRequestConflict",
+                http_status_code=409,
+            )
+        with pytest.raises(ClaimContention):
+            acquire_claim(s3, PATH, "job-a", now=at(T0))
+
+
+def test_acquire_propagates_other_errors():
+    s3 = boto3.client(
+        "s3",
+        region_name="us-east-1",
+        aws_access_key_id="x",
+        aws_secret_access_key="x",
+    )
+    with Stubber(s3) as stub:
+        stub.add_client_error(
+            "get_object", service_error_code="AccessDenied", http_status_code=403
+        )
+        with pytest.raises(ClientError, match="AccessDenied"):
+            acquire_claim(s3, PATH, "job-a", now=at(T0))
+
+
+def test_complete_after_takeover_raises_lost(s3):
+    claim_a = acquire_claim(s3, PATH, "job-a", now=at(T0))
+    acquire_claim(s3, PATH, "job-b", now=at(T0 + dt.timedelta(seconds=LEASE_SECONDS)))
+    with pytest.raises(ClaimLost):
+        complete_claim(s3, claim_a, now=at(T0))
+    assert body(s3)["job_id"] == "job-b"
+
+
+def test_fail_after_takeover_does_not_raise_or_overwrite(s3):
+    claim_a = acquire_claim(s3, PATH, "job-a", now=at(T0))
+    acquire_claim(s3, PATH, "job-b", now=at(T0 + dt.timedelta(seconds=LEASE_SECONDS)))
+    fail_claim(s3, claim_a, now=at(T0))
+    assert body(s3) == {
+        "job_id": "job-b",
+        "status": "running",
+        "updated_at": "2026-12-02T03:20:00Z",
+    }
+
+
+def test_wait_returns_held_complete_once_owner_completes(s3):
+    clock = FakeClock(T0)
+    claim_a = acquire_claim(s3, PATH, "job-a", now=clock)
+
+    def sleep(seconds):
+        clock.sleep(seconds)
+        if len(clock.sleeps) == 2:
+            complete_claim(s3, claim_a, now=clock)
+
+    with pytest.raises(ClaimHeld) as e:
+        wait_for_claim(
+            s3,
+            PATH,
+            "job-b",
+            wait_seconds=600,
+            poll_seconds=15,
+            replace_complete=True,
+            now=clock,
+            sleep=sleep,
+        )
+    assert e.value.status is ClaimStatus.COMPLETE
+    assert clock.sleeps == [15, 15]
+
+
+def test_wait_takes_over_when_owner_fails(s3):
+    clock = FakeClock(T0)
+    claim_a = acquire_claim(s3, PATH, "job-a", now=clock)
+
+    def sleep(seconds):
+        clock.sleep(seconds)
+        fail_claim(s3, claim_a, now=clock)
+
+    claim = wait_for_claim(s3, PATH, "job-b", wait_seconds=600, now=clock, sleep=sleep)
+    assert claim.job_id == "job-b" and body(s3)["job_id"] == "job-b"
+
+
+def test_wait_gives_up_after_wait_seconds(s3):
+    clock = FakeClock(T0)
+    acquire_claim(s3, PATH, "job-a", now=clock)
+    with pytest.raises(ClaimHeld) as e:
+        wait_for_claim(
+            s3,
+            PATH,
+            "job-b",
+            wait_seconds=60,
+            poll_seconds=15,
+            now=clock,
+            sleep=clock.sleep,
+        )
+    assert e.value.status is ClaimStatus.RUNNING
+    assert sum(clock.sleeps) == 60
+
+
+def test_claimed_upload_completes_claim(s3):
+    with claimed_upload(s3, PATH, "job-a") as claim:
+        assert body(s3)["status"] == "running"
+    assert claim.job_id == "job-a"
+    assert body(s3)["status"] == "complete"
+
+
+def test_claimed_upload_marks_failed_and_reraises(s3):
+    with pytest.raises(RuntimeError, match="boom"):
+        with claimed_upload(s3, PATH, "job-a"):
+            raise RuntimeError("boom")
+    assert body(s3)["status"] == "failed"
+
+
+@pytest.mark.parametrize("status", ["running", "complete"])
+def test_claimed_upload_held_exits_0_without_running_body(s3, status):
+    put_claim(s3, status, updated_at=dt.datetime.now(dt.UTC))
+    with pytest.raises(TaskFailure) as e:
+        with claimed_upload(s3, PATH, "job-b"):
+            pytest.fail("body must not run")
+    assert e.value.exit_code == 0
+    assert body(s3)["job_id"] == "job-a"
+
+
+def test_claimed_upload_exits_1_when_claim_lost(s3):
+    with pytest.raises(TaskFailure) as e:
+        with claimed_upload(s3, PATH, "job-a"):
+            put_claim(s3, "running", job_id="job-b")
+    assert e.value.exit_code == 1
+    assert body(s3)["job_id"] == "job-b"
