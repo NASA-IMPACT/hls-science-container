@@ -5,7 +5,7 @@ import json
 
 import boto3
 import pytest
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, EndpointConnectionError
 from botocore.stub import Stubber
 
 from hls_workflows.base import TaskFailure
@@ -181,12 +181,12 @@ def test_acquire_raises_contention_after_max_attempts():
     with Stubber(s3) as stub:
         for _ in range(MAX_ATTEMPTS):
             stub.add_client_error(
-                "get_object", service_error_code="NoSuchKey", http_status_code=404
-            )
-            stub.add_client_error(
                 "put_object",
                 service_error_code="ConditionalRequestConflict",
                 http_status_code=409,
+            )
+            stub.add_client_error(
+                "get_object", service_error_code="NoSuchKey", http_status_code=404
             )
         with pytest.raises(ClaimContention):
             acquire_claim(s3, PATH, "job-a", now=at(T0))
@@ -201,10 +201,55 @@ def test_acquire_propagates_other_errors():
     )
     with Stubber(s3) as stub:
         stub.add_client_error(
-            "get_object", service_error_code="AccessDenied", http_status_code=403
+            "put_object", service_error_code="AccessDenied", http_status_code=403
         )
         with pytest.raises(ClientError, match="AccessDenied"):
             acquire_claim(s3, PATH, "job-a", now=at(T0))
+
+
+def test_acquire_absent_claim_does_not_read():
+    # Reading a missing key needs s3:ListBucket to get 404 rather than 403.
+    s3 = boto3.client(
+        "s3",
+        region_name="us-east-1",
+        aws_access_key_id="x",
+        aws_secret_access_key="x",
+    )
+    with Stubber(s3) as stub:
+        stub.add_response("put_object", {"ETag": '"abc"'})
+        claim = acquire_claim(s3, PATH, "job-a", now=at(T0))
+        stub.assert_no_pending_responses()
+    assert claim.etag == '"abc"'
+
+
+@pytest.mark.parametrize("status", ["running", "failed"])
+def test_acquire_takes_over_own_claim(s3, status):
+    put_claim(s3, status, job_id="job-a", updated_at=T0)
+    claim = acquire_claim(s3, PATH, "job-a", now=at(T0))
+    assert claim.job_id == "job-a" and body(s3)["status"] == "running"
+
+
+def test_acquire_own_complete_claim_raises_held(s3):
+    put_claim(s3, "complete", job_id="job-a", updated_at=T0)
+    with pytest.raises(ClaimHeld):
+        acquire_claim(s3, PATH, "job-a", now=at(T0))
+
+
+def test_complete_is_idempotent(s3):
+    claim = acquire_claim(s3, PATH, "job-a", now=at(T0))
+    complete_claim(s3, claim, now=at(T0))
+    complete_claim(s3, claim, now=at(T0))
+    assert body(s3)["status"] == "complete"
+
+
+def test_fail_claim_swallows_network_errors(s3, monkeypatch):
+    claim = acquire_claim(s3, PATH, "job-a", now=at(T0))
+
+    def unreachable(**kw):
+        raise EndpointConnectionError(endpoint_url="https://s3.amazonaws.com")
+
+    monkeypatch.setattr(s3, "put_object", unreachable)
+    fail_claim(s3, claim, now=at(T0))
 
 
 def test_complete_after_takeover_raises_lost(s3):
@@ -293,13 +338,20 @@ def test_claimed_upload_marks_failed_and_reraises(s3):
     assert body(s3)["status"] == "failed"
 
 
-@pytest.mark.parametrize("status", ["running", "complete"])
-def test_claimed_upload_held_exits_0_without_running_body(s3, status):
+def test_claimed_upload_marks_failed_on_system_exit(s3):
+    with pytest.raises(SystemExit):
+        with claimed_upload(s3, PATH, "job-a"):
+            raise SystemExit(143)
+    assert body(s3)["status"] == "failed"
+
+
+@pytest.mark.parametrize(("status", "exit_code"), [("complete", 0), ("running", 1)])
+def test_claimed_upload_held_skips_body(s3, status, exit_code):
     put_claim(s3, status, updated_at=dt.datetime.now(dt.UTC))
     with pytest.raises(TaskFailure) as e:
-        with claimed_upload(s3, PATH, "job-b"):
+        with claimed_upload(s3, PATH, "job-b", wait_seconds=0.05, poll_seconds=0.01):
             pytest.fail("body must not run")
-    assert e.value.exit_code == 0
+    assert e.value.exit_code == exit_code
     assert body(s3)["job_id"] == "job-a"
 
 

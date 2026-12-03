@@ -433,19 +433,21 @@ def test_upload_all_production(
     }
 
 
-@pytest.mark.parametrize("status", ["running", "complete"])
+@pytest.mark.parametrize(("status", "exit_code"), [("complete", 0), ("running", 1)])
 def test_upload_all_skips_when_claim_held(
     upload_all_inputs: AssetBundle,
     s3_client: S3Client,
     mock_config: EnvConfig,
     status: str,
+    exit_code: int,
 ) -> None:
     put_claim(s3_client, mock_config, status)
 
+    task = UploadAll("test_upload", claim_wait_seconds=0.05, claim_poll_seconds=0.01)
     with pytest.raises(TaskFailure) as e:
-        UploadAll("test_upload").run(upload_all_inputs)
+        task.run(upload_all_inputs)
 
-    assert e.value.exit_code == 0
+    assert e.value.exit_code == exit_code
     assert product_keys(s3_client) == []
     assert claim_body(s3_client, mock_config)["job_id"] == "other-job"
 

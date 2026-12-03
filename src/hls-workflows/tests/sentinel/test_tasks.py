@@ -311,12 +311,13 @@ def test_UploadAll_completes_claim(
     assert _claim_body(s3_client, sentinel_config)["status"] == "complete"
 
 
-@pytest.mark.parametrize("status", ["running", "complete"])
+@pytest.mark.parametrize(("status", "exit_code"), [("complete", 0), ("running", 1)])
 def test_UploadAll_skips_when_claim_held(
     upload_all_inputs: AssetBundle,
     sentinel_config: EnvConfig,
     s3_client: S3Client,
     status: str,
+    exit_code: int,
 ) -> None:
     path = sentinel_config.claim_path
     updated_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -325,8 +326,9 @@ def test_UploadAll_skips_when_claim_held(
         Bucket=path.bucket, Key=path.key, Body=json.dumps(body).encode()
     )
 
+    task = UploadAll("Upload", claim_wait_seconds=0.05, claim_poll_seconds=0.01)
     with pytest.raises(TaskFailure) as e:
-        UploadAll("Upload").run(upload_all_inputs)
+        task.run(upload_all_inputs)
 
-    assert e.value.exit_code == 0
+    assert e.value.exit_code == exit_code
     assert _product_keys(s3_client, sentinel_config) == []

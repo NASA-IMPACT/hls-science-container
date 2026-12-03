@@ -14,11 +14,17 @@ claim was taken over cannot overwrite the new owner's state.
 How a job treats the current claim when acquiring it:
 
 - absent: create it as ``running``
+- ``running`` or ``failed`` with this job's ID: take it over (a retry of this
+  job, or an automatic retry of a write that succeeded)
 - ``running`` and younger than the lease: held by another job
 - ``running`` and as old as the lease or older: take it over
 - ``failed``: take it over
 - ``complete``: held, unless ``replace_complete`` is set
 - not parseable: take it over
+
+Acquiring always attempts the create first, so a missing claim is never read:
+without ``s3:ListBucket``, S3 answers a read of a missing key with 403
+rather than 404.
 """
 
 from __future__ import annotations
@@ -47,14 +53,16 @@ logger = logging.getLogger(__name__)
 #: longest time a job can hold a claim (from the start of its uploads to the
 #: end of its Batch job timeout), so a live owner is never taken over.
 LEASE_SECONDS: int = 7200
-#: Reads of the claim before giving up on a write that keeps losing races.
+#: Write attempts before giving up when every write loses a race.
 MAX_ATTEMPTS: int = 3
+#: How long to wait for another job's ``running`` claim before giving up.
+WAIT_SECONDS: int = 900
 #: Interval between polls while waiting for another job's claim.
 POLL_SECONDS: int = 15
 
 _TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-# Errors a conditional put returns when another writer changed (or deleted)
-# the claim between our read and our write.
+# Errors a conditional put returns when another writer created, changed or
+# deleted the claim since this job last saw it.
 _CONFLICT_CODES = frozenset(
     {"PreconditionFailed", "ConditionalRequestConflict", "NoSuchKey"}
 )
@@ -277,35 +285,46 @@ def acquire_claim(
     """
     store = ClaimRecordStore(s3)
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        current = store.read(path)
-        if current is not None:
-            record = current.record
-            if record is None:
-                logger.warning(f"Claim {path.uri} is unparseable; taking it over")
-            elif record.status is ClaimStatus.RUNNING:
-                age = (now() - record.updated_at).total_seconds()
-                if age < lease_seconds:
-                    raise ClaimHeld(path, record.status, record.job_id)
-                logger.warning(
-                    f"Claim {path.uri} held by job {record.job_id} is stale "
-                    f"({age:.0f}s old); taking it over"
-                )
-            elif record.status is ClaimStatus.COMPLETE:
-                if not replace_complete:
-                    raise ClaimHeld(path, record.status, record.job_id)
-                logger.info(
-                    f"Claim {path.uri} completed by job {record.job_id}; replacing it"
-                )
-
         mine = ClaimRecord(job_id=job_id, status=ClaimStatus.RUNNING, updated_at=now())
         try:
-            if current is None:
-                etag = store.create(path, mine)
-            else:
-                etag = store.replace(path, mine, current.etag)
+            etag = store.create(path, mine)
+        except ClaimConflict:
+            current = store.read(path)
+        else:
+            logger.info(f"Acquired claim {path.uri} for job {job_id}")
+            return Claim(path=path, etag=etag, job_id=job_id)
+
+        if current is None:
+            logger.info(
+                f"Claim {path.uri} deleted during acquire (attempt {attempt}); retrying"
+            )
+            continue
+
+        record = current.record
+        if record is None:
+            logger.warning(f"Claim {path.uri} is unparseable; taking it over")
+        elif record.job_id == job_id and record.status is not ClaimStatus.COMPLETE:
+            logger.info(f"Claim {path.uri} already held by this job; taking it over")
+        elif record.status is ClaimStatus.RUNNING:
+            age = (now() - record.updated_at).total_seconds()
+            if age < lease_seconds:
+                raise ClaimHeld(path, record.status, record.job_id)
+            logger.warning(
+                f"Claim {path.uri} held by job {record.job_id} is stale "
+                f"({age:.0f}s old); taking it over"
+            )
+        elif record.status is ClaimStatus.COMPLETE:
+            if not replace_complete:
+                raise ClaimHeld(path, record.status, record.job_id)
+            logger.info(
+                f"Claim {path.uri} completed by job {record.job_id}; replacing it"
+            )
+
+        try:
+            etag = store.replace(path, mine, current.etag)
         except ClaimConflict:
             logger.info(
-                f"Claim {path.uri} changed during acquire (attempt {attempt}); re-reading"
+                f"Claim {path.uri} changed during acquire (attempt {attempt}); retrying"
             )
             continue
 
@@ -387,13 +406,22 @@ def complete_claim(
     ClaimLost
         Another job changed the claim since ``claim`` was written.
     """
+    store = ClaimRecordStore(s3)
     record = ClaimRecord(
         job_id=claim.job_id, status=ClaimStatus.COMPLETE, updated_at=now()
     )
     try:
-        ClaimRecordStore(s3).replace(claim.path, record, claim.etag)
+        store.replace(claim.path, record, claim.etag)
     except ClaimConflict as e:
-        raise ClaimLost(f"Claim {claim.path.uri} was changed by another job") from e
+        # An automatic retry of a write that succeeded conflicts with itself.
+        current = store.read(claim.path)
+        if not (
+            current is not None
+            and current.record is not None
+            and current.record.job_id == claim.job_id
+            and current.record.status is ClaimStatus.COMPLETE
+        ):
+            raise ClaimLost(f"Claim {claim.path.uri} was changed by another job") from e
     logger.info(f"Completed claim {claim.path.uri}")
 
 
@@ -410,7 +438,7 @@ def fail_claim(
     )
     try:
         ClaimRecordStore(s3).replace(claim.path, record, claim.etag)
-    except (ClaimConflict, ClientError) as e:
+    except Exception as e:
         logger.warning(f"Could not mark claim {claim.path.uri} failed: {e}")
     else:
         logger.info(f"Marked claim {claim.path.uri} failed")
@@ -423,7 +451,7 @@ def claimed_upload(
     job_id: str,
     *,
     replace_complete: bool = False,
-    wait_seconds: float = 0,
+    wait_seconds: float = WAIT_SECONDS,
     poll_seconds: float = POLL_SECONDS,
 ) -> Iterator[Claim]:
     """Run the body as the claim's sole writer, or stop the pipeline.
@@ -442,41 +470,39 @@ def claimed_upload(
     replace_complete : bool
         Take over a claim that a job before this one completed.
     wait_seconds : float
-        How long to wait for another job's ``running`` claim. With 0, a
-        ``running`` claim stops the pipeline at once.
+        How long to wait for another job's ``running`` claim.
     poll_seconds : float
         Interval between polls while waiting.
 
     Raises
     ------
     TaskFailure
-        With exit code 0 if another job holds the claim and this job need not
-        upload: the claim is ``complete``, or ``running`` and ``wait_seconds``
-        is 0. With exit code 1 if another job still holds a ``running`` claim
-        after ``wait_seconds``, or this job's claim was taken over before it
-        completed.
+        With exit code 0 if another job completed the claim, so this job need
+        not upload. With exit code 1 if another job still holds a ``running``
+        claim after ``wait_seconds``, or this job's claim was taken over before
+        it completed.
     """
+    claim: Claim | None = None
     try:
-        claim = wait_for_claim(
-            s3,
-            path,
-            job_id,
-            wait_seconds=wait_seconds,
-            poll_seconds=poll_seconds,
-            replace_complete=replace_complete,
-        )
-    except ClaimHeld as e:
-        timed_out = wait_seconds > 0 and e.status is ClaimStatus.RUNNING
-        raise TaskFailure(
-            f"{e}; skipping upload", exit_code=1 if timed_out else 0
-        ) from e
-
-    try:
+        try:
+            claim = wait_for_claim(
+                s3,
+                path,
+                job_id,
+                wait_seconds=wait_seconds,
+                poll_seconds=poll_seconds,
+                replace_complete=replace_complete,
+            )
+        except ClaimHeld as e:
+            exit_code = 0 if e.status is ClaimStatus.COMPLETE else 1
+            raise TaskFailure(f"{e}; skipping upload", exit_code=exit_code) from e
         yield claim
     except BaseException:
-        fail_claim(s3, claim)
+        if claim is not None:
+            fail_claim(s3, claim)
         raise
 
+    assert claim is not None
     try:
         complete_claim(s3, claim)
     except ClaimLost as e:

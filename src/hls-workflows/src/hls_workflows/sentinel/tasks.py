@@ -22,7 +22,7 @@ from hls_workflows.base import (
     Task,
 )
 from hls_workflows.common import Paths
-from hls_workflows.common.claim import claimed_upload
+from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, claimed_upload
 from hls_workflows.common.commands import run_hdf_to_cog
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import (
@@ -618,6 +618,13 @@ class UploadAll(Task):
     """
     Handles all S2 uploads (Product, Debug, GIBS, VI).
     Mirrors the upload logic in sentinel.sh.
+
+    Attributes
+    ----------
+    claim_wait_seconds : float
+        How long to wait for another job's upload of the same granule.
+    claim_poll_seconds : float
+        Interval between checks while waiting.
     """
 
     requires = (
@@ -633,6 +640,9 @@ class UploadAll(Task):
         RENAMED_HDF,
     )
     provides = (UPLOAD_COMPLETE,)
+
+    claim_wait_seconds: float = WAIT_SECONDS
+    claim_poll_seconds: float = POLL_SECONDS
 
     def run(self, bundle: AssetBundle) -> AssetBundle:
         config = bundle[CONFIG]
@@ -655,6 +665,8 @@ class UploadAll(Task):
             config.claim_path,
             config.job_id,
             replace_complete=config.replace_existing,
+            wait_seconds=self.claim_wait_seconds,
+            poll_seconds=self.claim_poll_seconds,
         ):
             self._upload_main_product(s3, bundle, config)
             self._upload_gibs(s3, bundle, config)

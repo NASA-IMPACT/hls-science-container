@@ -21,7 +21,7 @@ from hls_workflows.base import (
     Task,
     TaskFailure,
 )
-from hls_workflows.common.claim import POLL_SECONDS, claimed_upload
+from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, claimed_upload
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import FMASK_VERSION_STRINGS
 from hls_workflows.utils import validate_command
@@ -487,7 +487,7 @@ class UploadResults(Task):
     requires = (CONFIG, METADATA, FINAL_HDF, GRANULE_DIR)
     provides = (UPLOAD_COMPLETE,)
 
-    claim_wait_seconds: float = 900
+    claim_wait_seconds: float = WAIT_SECONDS
     claim_poll_seconds: float = POLL_SECONDS
 
     def run(self, inputs: AssetBundle) -> AssetBundle:

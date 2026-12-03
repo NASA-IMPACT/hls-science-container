@@ -16,7 +16,7 @@ from hls_workflows.base import (
     Task,
     TaskFailure,
 )
-from hls_workflows.common.claim import claimed_upload
+from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, claimed_upload
 from hls_workflows.common.utils import run_command
 from hls_workflows.granules import HlsGranule
 from hls_workflows.utils import validate_command
@@ -721,6 +721,13 @@ class ProcessVi(Task):
 class UploadAll(Task):
     """
     Handles all uploads (Product, Debug, GIBS, VI) based on configuration.
+
+    Attributes
+    ----------
+    claim_wait_seconds : float
+        How long to wait for another job's upload of the same granule.
+    claim_poll_seconds : float
+        Interval between checks while waiting.
     """
 
     requires = (
@@ -734,6 +741,9 @@ class UploadAll(Task):
         VI_MANIFEST_FILE,
     )
     provides = (UPLOAD_COMPLETE,)
+
+    claim_wait_seconds: float = WAIT_SECONDS
+    claim_poll_seconds: float = POLL_SECONDS
 
     def __post_init__(self) -> None:
         # Needed for debug mode
@@ -773,6 +783,8 @@ class UploadAll(Task):
             config.claim_path(granule_id),
             config.job_id,
             replace_complete=config.replace_existing,
+            wait_seconds=self.claim_wait_seconds,
+            poll_seconds=self.claim_poll_seconds,
         ):
             logger.info("Uploading main product to S3")
             self._upload_main_product(s3, config, granule_id, manifest_file)
