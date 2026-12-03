@@ -304,7 +304,7 @@ def _put_claim(s3: "S3Client", status: str) -> None:
     body = {"job_id": "other-job", "status": status, "updated_at": updated_at}
     s3.put_object(
         Bucket=BUCKET_OUT,
-        Key="claims/2020/001.claim.json",
+        Key="claims/2020/001.json.claim",
         Body=json.dumps(body).encode(),
     )
 
@@ -320,7 +320,7 @@ def test_upload_results(upload_inputs: AssetBundle) -> None:
 
     assert outputs[UPLOAD_COMPLETE] is True
     assert "2020/001/output.hdf" in _keys(s3)
-    claim = s3.get_object(Bucket=BUCKET_OUT, Key="claims/2020/001.claim.json")
+    claim = s3.get_object(Bucket=BUCKET_OUT, Key="claims/2020/001.json.claim")
     assert json.loads(claim["Body"].read())["status"] == "complete"
 
 
@@ -334,7 +334,7 @@ def test_upload_results_exits_0_when_scene_already_uploaded(
         UploadResults("test_upload").run(upload_inputs)
 
     assert e.value.exit_code == 0
-    assert _keys(s3) == ["claims/2020/001.claim.json"]
+    assert _keys(s3) == ["claims/2020/001.json.claim"]
 
 
 def test_upload_results_exits_1_when_other_upload_outlasts_wait(
@@ -350,4 +350,4 @@ def test_upload_results_exits_1_when_other_upload_outlasts_wait(
         task.run(upload_inputs)
 
     assert e.value.exit_code == 1
-    assert _keys(s3) == ["claims/2020/001.claim.json"]
+    assert _keys(s3) == ["claims/2020/001.json.claim"]

@@ -61,8 +61,8 @@ def test_claim_path(config: EnvConfig) -> None:
     path = config.claim_path(GRANULE_ID)
 
     assert path.bucket == "test-output-bucket"
-    assert path.key == f"claims/L30/2020001/{GRANULE_ID}.claim.json"
-    assert not path.key.endswith(".v2.0.json")
+    assert path.key == f"claims/L30/2020001/{GRANULE_ID}.json.claim"
+    assert not path.key.endswith(".json")
 
 
 def test_path_keys_are_bare(config: EnvConfig) -> None:

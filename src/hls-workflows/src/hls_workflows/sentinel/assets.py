@@ -64,14 +64,15 @@ class EnvConfig:
         """Upload claim object for this run's outputs.
 
         Twin-granule runs write to their own output prefixes, so they get their
-        own claim. The key must not end in ``.v2.0.json``: product manifests are
-        forwarded to LPDAAC by S3 notifications matching that suffix.
+        own claim. The key ends in ``.claim``, not ``.json``: product manifests
+        are forwarded to LPDAAC by S3 notifications filtered on a ``.json``
+        suffix.
         """
         name = HlsGranule.from_sentinel2("HLS", self.sentinel_granule).to_str()
         if len(self.granule_ids) > 1:
             name = f"{name}.twin"
         doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
-        return S3Path(self.output_bucket, f"claims/S30/{doy}/{name}.claim.json")
+        return S3Path(self.output_bucket, f"claims/S30/{doy}/{name}.json.claim")
 
     @property
     def output_path(self) -> S3Path:

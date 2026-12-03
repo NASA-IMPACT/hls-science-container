@@ -27,7 +27,7 @@ from hls_workflows.common.claim import (
 
 BUCKET = "output-bucket"
 PATH = S3Path(
-    BUCKET, "claims/L30/2026334/HLS.L30.T14RMV.2026334T170853.v2.0.claim.json"
+    BUCKET, "claims/L30/2026334/HLS.L30.T14RMV.2026334T170853.v2.0.json.claim"
 )
 T0 = dt.datetime(2026, 12, 2, 1, 20, tzinfo=dt.UTC)
 

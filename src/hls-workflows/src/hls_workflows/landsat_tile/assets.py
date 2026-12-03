@@ -57,10 +57,10 @@ class EnvConfig:
     def claim_path(self, granule_id: str) -> S3Path:
         """Upload claim object for a given granule.
 
-        The key must not end in ``.v2.0.json``: product manifests are
-        forwarded to LPDAAC by S3 notifications matching that suffix.
+        The key ends in ``.claim``, not ``.json``: product manifests are
+        forwarded to LPDAAC by S3 notifications filtered on a ``.json`` suffix.
         """
-        key = f"claims/L30/{self.date.strftime('%Y%j')}/{granule_id}.claim.json"
+        key = f"claims/L30/{self.date.strftime('%Y%j')}/{granule_id}.json.claim"
         return S3Path(self.output_bucket, key)
 
     def output_path(self, granule_id: str) -> S3Path:
