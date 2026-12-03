@@ -11,6 +11,7 @@ SENTINEL_PATH_TESTS = [
     "output_path",
     "vi_path",
     "gibs_path",
+    "claim_path",
 ]
 
 
@@ -42,6 +43,15 @@ def test_vi_path_lives_in_output_bucket(sentinel_config: EnvConfig) -> None:
     assert path.key.startswith("S30_VI/data/2020001/HLS-VI.S30.")
 
 
+def test_claim_path(sentinel_config: EnvConfig) -> None:
+    path = sentinel_config.claim_path
+
+    assert path.bucket == "test-output-bucket"
+    name = sentinel_config.output_path.key.rsplit("/", 1)[-1]
+    assert path.key == f"claims/S30/2020001/{name}.claim.json"
+    assert not path.key.endswith(".v2.0.json")
+
+
 def test_path_keys_are_bare(sentinel_config: EnvConfig) -> None:
     """No path key may carry a scheme or bucket (would corrupt upload keys)."""
     for attr in SENTINEL_PATH_TESTS:
@@ -68,5 +78,6 @@ def test_twin_granules_get_suffix() -> None:
 
     assert config.output_path.key.endswith("/twin")
     assert config.vi_path.key.endswith("/twin")
+    assert config.claim_path.key.endswith(".twin.claim.json")
     # GIBS path is not granule-specific, so it gets no twin suffix
     assert not config.gibs_path.key.endswith("/twin")

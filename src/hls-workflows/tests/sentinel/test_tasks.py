@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import datetime as dt
+import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from hls_workflows.base import AssetBundle
+import pytest
+from mypy_boto3_s3 import S3Client
+
+from hls_workflows.base import AssetBundle, TaskFailure
 from hls_workflows.common.utils import run_command
 from hls_workflows.granules import Sentinel2Granule
 from hls_workflows.sentinel.assets import (
@@ -13,6 +18,8 @@ from hls_workflows.sentinel.assets import (
     CONSOLIDATED_ANGLE_HDF,
     CONSOLIDATED_SR_HDF,
     FINAL_OUTPUT_HDF,
+    GIBS_DIR,
+    GIBS_MANIFEST_FILES,
     NBAR_INPUT_HDF,
     OUTPUT_BASE_NAME,
     RENAMED_ANGLE_HDF,
@@ -20,6 +27,8 @@ from hls_workflows.sentinel.assets import (
     RESAMPLED_HDF,
     SR_MANIFEST_FILE,
     THUMBNAIL_FILE,
+    VI_DIR,
+    VI_MANIFEST_FILE,
     EnvConfig,
     angle_hdf_asset,
     trimmed_hdf_asset,
@@ -33,6 +42,7 @@ from hls_workflows.sentinel.tasks import (
     ProcessVi,
     RenameOutputs,
     Resample30m,
+    UploadAll,
     sentinel_to_nbar_hdf_filename,
 )
 
@@ -242,3 +252,81 @@ def test_ProcessVi_manifest_passes_full_s3_uri(
     assert keys, "create_manifest was never called for the VI product"
     for key in keys:
         assert key.startswith(f"s3://{sentinel_config.output_bucket}/"), key
+
+
+@pytest.fixture
+def upload_all_inputs(sentinel_config: EnvConfig, s3_client: S3Client) -> AssetBundle:
+    """Output buckets plus dummy product, GIBS and VI files for UploadAll."""
+    s3_client.create_bucket(Bucket=sentinel_config.output_bucket)
+    s3_client.create_bucket(Bucket=sentinel_config.gibs_bucket)
+
+    working_dir = sentinel_config.working_dir
+    (working_dir / "product.tif").touch()
+    manifest = working_dir / "product.json"
+    manifest.touch()
+
+    gibs_dir = working_dir / "gibs"
+    (gibs_dir / "id1").mkdir(parents=True)
+    (gibs_dir / "id1" / "gibs.tif").touch()
+
+    vi_dir = working_dir / "vi"
+    vi_dir.mkdir()
+    (vi_dir / "vi.tif").touch()
+
+    return {
+        CONFIG: sentinel_config,
+        GIBS_DIR: gibs_dir,
+        GIBS_MANIFEST_FILES: [],
+        VI_DIR: vi_dir,
+        VI_MANIFEST_FILE: vi_dir / "vi.json",
+        SR_MANIFEST_FILE: manifest,
+        THUMBNAIL_FILE: working_dir / "product.jpg",
+        RESAMPLED_HDF: working_dir / "resampled.hdf",
+        RENAMED_HDF: working_dir / "renamed.hdf",
+    }
+
+
+def _claim_body(s3_client: S3Client, config: EnvConfig) -> dict[str, str]:
+    path = config.claim_path
+    obj = s3_client.get_object(Bucket=path.bucket, Key=path.key)
+    return json.loads(obj["Body"].read())
+
+
+def _product_keys(s3_client: S3Client, config: EnvConfig) -> list[str]:
+    keys = []
+    for bucket in (config.output_bucket, config.gibs_bucket):
+        contents = s3_client.list_objects(Bucket=bucket).get("Contents", [])
+        keys += [o["Key"] for o in contents if not o["Key"].startswith("claims/")]
+    return keys
+
+
+def test_UploadAll_completes_claim(
+    upload_all_inputs: AssetBundle, sentinel_config: EnvConfig, s3_client: S3Client
+) -> None:
+    UploadAll("Upload").run(upload_all_inputs)
+
+    keys = _product_keys(s3_client, sentinel_config)
+    assert f"{sentinel_config.output_path.key}/product.tif" in keys
+    assert f"{sentinel_config.vi_path.key}/vi.tif" in keys
+    assert _claim_body(s3_client, sentinel_config)["status"] == "complete"
+
+
+@pytest.mark.parametrize("status", ["running", "complete"])
+def test_UploadAll_skips_when_claim_held(
+    upload_all_inputs: AssetBundle,
+    sentinel_config: EnvConfig,
+    s3_client: S3Client,
+    status: str,
+) -> None:
+    path = sentinel_config.claim_path
+    updated_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = {"job_id": "other-job", "status": status, "updated_at": updated_at}
+    s3_client.put_object(
+        Bucket=path.bucket, Key=path.key, Body=json.dumps(body).encode()
+    )
+
+    with pytest.raises(TaskFailure) as e:
+        UploadAll("Upload").run(upload_all_inputs)
+
+    assert e.value.exit_code == 0
+    assert _product_keys(s3_client, sentinel_config) == []

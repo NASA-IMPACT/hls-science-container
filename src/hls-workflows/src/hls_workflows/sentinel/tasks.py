@@ -22,6 +22,7 @@ from hls_workflows.base import (
     Task,
 )
 from hls_workflows.common import Paths
+from hls_workflows.common.claim import claimed_upload
 from hls_workflows.common.commands import run_hdf_to_cog
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import (
@@ -649,9 +650,15 @@ class UploadAll(Task):
     ) -> None:
         """Handles production upload logic by delegating to specific product handlers."""
         logger.info("Starting Production Uploads")
-        self._upload_main_product(s3, bundle, config)
-        self._upload_gibs(s3, bundle, config)
-        self._upload_vi(s3, bundle, config)
+        with claimed_upload(
+            s3,
+            config.claim_path,
+            config.job_id,
+            replace_complete=config.replace_existing,
+        ):
+            self._upload_main_product(s3, bundle, config)
+            self._upload_gibs(s3, bundle, config)
+            self._upload_vi(s3, bundle, config)
 
     def _upload_main_product(
         self,
