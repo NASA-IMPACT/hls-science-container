@@ -70,3 +70,24 @@ jobs:
       - name: Run tests
         run: |
           scripts/test src/${{ matrix.package }}
+
+  # Single required check: matrix entries for unchanged packages are never
+  # created, so requiring "test (<package>)" checks would block PRs forever.
+  tests:
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check test results
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          echo "changes: $CHANGES_RESULT, test: $TEST_RESULT"
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            exit 1
+          fi
+          case "$TEST_RESULT" in
+            success|skipped) ;;
+            *) exit 1 ;;
+          esac
