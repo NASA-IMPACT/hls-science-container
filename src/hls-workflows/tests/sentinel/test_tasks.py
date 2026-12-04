@@ -9,6 +9,7 @@ import pytest
 from mypy_boto3_s3 import S3Client
 
 from hls_workflows.base import AssetBundle, TaskFailure
+from hls_workflows.common.claim import Product
 from hls_workflows.common.utils import run_command
 from hls_workflows.granules import Sentinel2Granule
 from hls_workflows.sentinel.assets import (
@@ -286,10 +287,23 @@ def upload_all_inputs(sentinel_config: EnvConfig, s3_client: S3Client) -> AssetB
     }
 
 
-def _claim_body(s3_client: S3Client, config: EnvConfig) -> dict[str, str]:
-    path = config.claim_path
+def _claim_body(
+    s3_client: S3Client, config: EnvConfig, product: Product
+) -> dict[str, str]:
+    path = config.claim_path(product)
     obj = s3_client.get_object(Bucket=path.bucket, Key=path.key)
     return json.loads(obj["Body"].read())
+
+
+def _put_claim(
+    s3_client: S3Client, config: EnvConfig, product: Product, status: str
+) -> None:
+    path = config.claim_path(product)
+    updated_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    body = {"job_id": "other-job", "status": status, "updated_at": updated_at}
+    s3_client.put_object(
+        Bucket=path.bucket, Key=path.key, Body=json.dumps(body).encode()
+    )
 
 
 def _product_keys(s3_client: S3Client, config: EnvConfig) -> list[str]:
@@ -300,7 +314,7 @@ def _product_keys(s3_client: S3Client, config: EnvConfig) -> list[str]:
     return keys
 
 
-def test_UploadAll_completes_claim(
+def test_UploadAll_completes_claims(
     upload_all_inputs: AssetBundle, sentinel_config: EnvConfig, s3_client: S3Client
 ) -> None:
     UploadAll("Upload").run(upload_all_inputs)
@@ -308,27 +322,33 @@ def test_UploadAll_completes_claim(
     keys = _product_keys(s3_client, sentinel_config)
     assert f"{sentinel_config.output_path.key}/product.tif" in keys
     assert f"{sentinel_config.vi_path.key}/vi.tif" in keys
-    assert _claim_body(s3_client, sentinel_config)["status"] == "complete"
+    for product in ("hls", "gibs", "vi"):
+        body = _claim_body(s3_client, sentinel_config, product)
+        assert body["status"] == "complete", product
 
 
-@pytest.mark.parametrize(("status", "exit_code"), [("complete", 0), ("running", 1)])
-def test_UploadAll_skips_when_claim_held(
-    upload_all_inputs: AssetBundle,
-    sentinel_config: EnvConfig,
-    s3_client: S3Client,
-    status: str,
-    exit_code: int,
+def test_UploadAll_skips_completed_product(
+    upload_all_inputs: AssetBundle, sentinel_config: EnvConfig, s3_client: S3Client
 ) -> None:
-    path = sentinel_config.claim_path
-    updated_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-    body = {"job_id": "other-job", "status": status, "updated_at": updated_at}
-    s3_client.put_object(
-        Bucket=path.bucket, Key=path.key, Body=json.dumps(body).encode()
-    )
+    _put_claim(s3_client, sentinel_config, "hls", "complete")
+
+    UploadAll("Upload").run(upload_all_inputs)
+
+    keys = _product_keys(s3_client, sentinel_config)
+    assert not [k for k in keys if k.startswith(sentinel_config.output_path.key)]
+    assert f"{sentinel_config.vi_path.key}/vi.tif" in keys
+    assert _claim_body(s3_client, sentinel_config, "hls")["job_id"] == "other-job"
+    assert _claim_body(s3_client, sentinel_config, "vi")["status"] == "complete"
+
+
+def test_UploadAll_exits_1_when_claim_stays_running(
+    upload_all_inputs: AssetBundle, sentinel_config: EnvConfig, s3_client: S3Client
+) -> None:
+    _put_claim(s3_client, sentinel_config, "hls", "running")
 
     task = UploadAll("Upload", claim_wait_seconds=0.05, claim_poll_seconds=0.01)
     with pytest.raises(TaskFailure) as e:
         task.run(upload_all_inputs)
 
-    assert e.value.exit_code == exit_code
+    assert e.value.exit_code == 1
     assert _product_keys(s3_client, sentinel_config) == []

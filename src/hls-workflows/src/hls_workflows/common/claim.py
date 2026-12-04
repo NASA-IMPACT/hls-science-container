@@ -34,10 +34,9 @@ import enum
 import json
 import logging
 import time
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from botocore.exceptions import ClientError
 
@@ -48,6 +47,11 @@ if TYPE_CHECKING:
     from mypy_boto3_s3 import S3Client
 
 logger = logging.getLogger(__name__)
+
+#: Separately published products of one granule, each with its own claim:
+#: once a product's manifest is published, its files must not change, even if
+#: a later product fails.
+Product = Literal["hls", "vi", "gibs"]
 
 #: Age after which a ``running`` claim is presumed abandoned. Must exceed the
 #: longest time a job can hold a claim (from the start of its uploads to the
@@ -444,19 +448,19 @@ def fail_claim(
         logger.info(f"Marked claim {claim.path.uri} failed")
 
 
-@contextmanager
-def claimed_upload(
+def upload_once(
     s3: S3Client,
     path: S3Path,
     job_id: str,
+    upload: Callable[[], None],
     *,
     replace_complete: bool = False,
     wait_seconds: float = WAIT_SECONDS,
     poll_seconds: float = POLL_SECONDS,
-) -> Iterator[Claim]:
-    """Run the body as the claim's sole writer, or stop the pipeline.
+) -> bool:
+    """Run ``upload`` as the sole writer of the outputs the claim at ``path`` covers.
 
-    The claim is marked ``failed`` if the body raises and ``complete`` if it
+    The claim is marked ``failed`` if ``upload`` raises and ``complete`` if it
     returns.
 
     Parameters
@@ -467,6 +471,8 @@ def claimed_upload(
         Location of the claim object.
     job_id : str
         ID of this job.
+    upload : Callable[[], None]
+        Uploads the outputs.
     replace_complete : bool
         Take over a claim that a job before this one completed.
     wait_seconds : float
@@ -474,13 +480,18 @@ def claimed_upload(
     poll_seconds : float
         Interval between polls while waiting.
 
+    Returns
+    -------
+    bool
+        True if this job ran ``upload``; False if another job completed the
+        claim, so the outputs are already uploaded.
+
     Raises
     ------
     TaskFailure
-        With exit code 0 if another job completed the claim, so this job need
-        not upload. With exit code 1 if another job still holds a ``running``
-        claim after ``wait_seconds``, or this job's claim was taken over before
-        it completed.
+        With exit code 1 if another job still holds a ``running`` claim after
+        ``wait_seconds``, or this job's claim was taken over before it
+        completed.
     """
     claim: Claim | None = None
     try:
@@ -494,17 +505,19 @@ def claimed_upload(
                 replace_complete=replace_complete,
             )
         except ClaimHeld as e:
-            exit_code = 0 if e.status is ClaimStatus.COMPLETE else 1
-            raise TaskFailure(f"{e}; skipping upload", exit_code=exit_code) from e
-        yield claim
+            if e.status is ClaimStatus.COMPLETE:
+                logger.info(f"{e}; skipping upload")
+                return False
+            raise TaskFailure(f"{e}; giving up", exit_code=1) from e
+        upload()
     except BaseException:
         if claim is not None:
             fail_claim(s3, claim)
         raise
 
-    assert claim is not None
     try:
         complete_claim(s3, claim)
     except ClaimLost as e:
         logger.error(f"{e} before this job completed it; outputs may be mixed")
         raise TaskFailure(str(e), exit_code=1) from e
+    return True

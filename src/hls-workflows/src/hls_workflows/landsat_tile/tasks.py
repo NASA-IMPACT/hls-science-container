@@ -4,6 +4,7 @@ import datetime as dt
 import logging
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -16,7 +17,12 @@ from hls_workflows.base import (
     Task,
     TaskFailure,
 )
-from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, claimed_upload
+from hls_workflows.common.claim import (
+    POLL_SECONDS,
+    WAIT_SECONDS,
+    Product,
+    upload_once,
+)
 from hls_workflows.common.utils import run_command
 from hls_workflows.granules import HlsGranule
 from hls_workflows.utils import validate_command
@@ -778,22 +784,27 @@ class UploadAll(Task):
         manifest_file: Path,
     ) -> None:
         """Helper to handle all production upload logic."""
-        with claimed_upload(
-            s3,
-            config.claim_path(granule_id),
-            config.job_id,
-            replace_complete=config.replace_existing,
-            wait_seconds=self.claim_wait_seconds,
-            poll_seconds=self.claim_poll_seconds,
-        ):
-            logger.info("Uploading main product to S3")
-            self._upload_main_product(s3, config, granule_id, manifest_file)
-
-            logger.info("Uploading GIBS tiles")
-            self._upload_gibs(s3, config, gibs_dir)
-
-            logger.info("Uploading VI files")
-            self._upload_vi(s3, config, granule_id, vi_dir)
+        uploads: list[tuple[Product, Callable[[], None]]] = [
+            (
+                "hls",
+                lambda: self._upload_main_product(
+                    s3, config, granule_id, manifest_file
+                ),
+            ),
+            ("gibs", lambda: self._upload_gibs(s3, config, gibs_dir)),
+            ("vi", lambda: self._upload_vi(s3, config, granule_id, vi_dir)),
+        ]
+        for product, upload in uploads:
+            logger.info(f"Uploading {product} product")
+            upload_once(
+                s3,
+                config.claim_path(granule_id, product),
+                config.job_id,
+                upload,
+                replace_complete=config.replace_existing,
+                wait_seconds=self.claim_wait_seconds,
+                poll_seconds=self.claim_poll_seconds,
+            )
 
     def _upload_main_product(
         self,

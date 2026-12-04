@@ -14,6 +14,7 @@ from mypy_boto3_s3 import S3Client
 
 from hls_workflows.base import AssetBundle, TaskFailure
 from hls_workflows.common import claim
+from hls_workflows.common.claim import Product
 from hls_workflows.landsat_tile.assets import (
     ANGLE_HDF,
     CMR_XML,
@@ -363,14 +364,18 @@ def upload_all_inputs(
     }
 
 
-def claim_body(s3_client: S3Client, config: EnvConfig) -> dict[str, Any]:
-    path = config.claim_path(GRANULE_ID)
+def claim_body(
+    s3_client: S3Client, config: EnvConfig, product: Product = "hls"
+) -> dict[str, Any]:
+    path = config.claim_path(GRANULE_ID, product)
     obj = s3_client.get_object(Bucket=path.bucket, Key=path.key)
     return json.loads(obj["Body"].read())
 
 
-def put_claim(s3_client: S3Client, config: EnvConfig, status: str) -> None:
-    path = config.claim_path(GRANULE_ID)
+def put_claim(
+    s3_client: S3Client, config: EnvConfig, status: str, product: Product = "hls"
+) -> None:
+    path = config.claim_path(GRANULE_ID, product)
     updated_at = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     body = {"job_id": "other-job", "status": status, "updated_at": updated_at}
     s3_client.put_object(
@@ -425,29 +430,41 @@ def test_upload_all_production(
     # Check manifest upload
     assert any(f"{vi_id}.json" in k for k in vi_keys)
 
-    # 4. Claim
-    assert claim_body(s3_client, mock_config) == {
-        "job_id": JOB_ID,
-        "status": "complete",
-        "updated_at": ANY,
-    }
+    # 4. Claims
+    for product in ("hls", "gibs", "vi"):
+        assert claim_body(s3_client, mock_config, product) == {
+            "job_id": JOB_ID,
+            "status": "complete",
+            "updated_at": ANY,
+        }
 
 
-@pytest.mark.parametrize(("status", "exit_code"), [("complete", 0), ("running", 1)])
-def test_upload_all_skips_when_claim_held(
-    upload_all_inputs: AssetBundle,
-    s3_client: S3Client,
-    mock_config: EnvConfig,
-    status: str,
-    exit_code: int,
+def test_upload_all_skips_completed_product(
+    upload_all_inputs: AssetBundle, s3_client: S3Client, mock_config: EnvConfig
 ) -> None:
-    put_claim(s3_client, mock_config, status)
+    put_claim(s3_client, mock_config, "complete")
+
+    UploadAll("test_upload").run(upload_all_inputs)
+
+    keys = product_keys(s3_client)
+    assert not [
+        k for k in keys if k.startswith(f"L30/data/{DATE_STR_YYYYDOY}/{GRANULE_ID}")
+    ]
+    assert any(k.endswith("id1/gibs.tif") for k in keys)
+    assert any(k.endswith("vi.tif") for k in keys)
+    assert claim_body(s3_client, mock_config)["job_id"] == "other-job"
+
+
+def test_upload_all_exits_1_when_claim_stays_running(
+    upload_all_inputs: AssetBundle, s3_client: S3Client, mock_config: EnvConfig
+) -> None:
+    put_claim(s3_client, mock_config, "running")
 
     task = UploadAll("test_upload", claim_wait_seconds=0.05, claim_poll_seconds=0.01)
     with pytest.raises(TaskFailure) as e:
         task.run(upload_all_inputs)
 
-    assert e.value.exit_code == exit_code
+    assert e.value.exit_code == 1
     assert product_keys(s3_client) == []
     assert claim_body(s3_client, mock_config)["job_id"] == "other-job"
 
@@ -464,7 +481,7 @@ def test_upload_all_replace_existing_replaces_complete_claim(
     assert claim_body(s3_client, mock_config)["job_id"] == JOB_ID
 
 
-def test_upload_all_marks_claim_failed_on_upload_error(
+def test_upload_all_retry_skips_products_already_published(
     upload_all_inputs: AssetBundle,
     s3_client: S3Client,
     mock_config: EnvConfig,
@@ -473,12 +490,27 @@ def test_upload_all_marks_claim_failed_on_upload_error(
     def boom(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(UploadAll, "_upload_vi", boom)
+    with monkeypatch.context() as m:
+        m.setattr(UploadAll, "_upload_gibs", boom)
+        with pytest.raises(RuntimeError, match="boom"):
+            UploadAll("test_upload").run(upload_all_inputs)
 
-    with pytest.raises(RuntimeError, match="boom"):
-        UploadAll("test_upload").run(upload_all_inputs)
+    assert claim_body(s3_client, mock_config, "hls")["status"] == "complete"
+    assert claim_body(s3_client, mock_config, "gibs")["status"] == "failed"
+    vi_claim = mock_config.claim_path(GRANULE_ID, "vi")
+    assert "Contents" not in s3_client.list_objects(
+        Bucket=vi_claim.bucket, Prefix=vi_claim.key
+    )
 
-    assert claim_body(s3_client, mock_config)["status"] == "failed"
+    main_uploads: list[object] = []
+    monkeypatch.setattr(
+        UploadAll, "_upload_main_product", lambda *a, **k: main_uploads.append(a)
+    )
+    UploadAll("test_upload").run(upload_all_inputs)
+
+    assert main_uploads == []
+    for product in ("hls", "gibs", "vi"):
+        assert claim_body(s3_client, mock_config, product)["status"] == "complete"
 
 
 def test_upload_all_exits_1_when_claim_lost(

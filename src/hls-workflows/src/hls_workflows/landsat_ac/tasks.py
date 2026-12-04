@@ -21,7 +21,7 @@ from hls_workflows.base import (
     Task,
     TaskFailure,
 )
-from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, claimed_upload
+from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, upload_once
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import FMASK_VERSION_STRINGS
 from hls_workflows.utils import validate_command
@@ -528,15 +528,15 @@ class UploadResults(Task):
         granule_dir: Path,
     ) -> None:
         """Handles production upload logic."""
-        with claimed_upload(
+        upload_once(
             s3,
             config.claim_path(meta.bucket_key),
             config.job_id,
+            lambda: self._upload_scene(s3, config, meta, final_hdf, granule_dir),
             replace_complete=config.replace_existing,
             wait_seconds=self.claim_wait_seconds,
             poll_seconds=self.claim_poll_seconds,
-        ):
-            self._upload_scene(s3, config, meta, final_hdf, granule_dir)
+        )
 
     def _upload_scene(
         self,

@@ -324,16 +324,15 @@ def test_upload_results(upload_inputs: AssetBundle) -> None:
     assert json.loads(claim["Body"].read())["status"] == "complete"
 
 
-def test_upload_results_exits_0_when_scene_already_uploaded(
+def test_upload_results_skips_scene_already_uploaded(
     upload_inputs: AssetBundle,
 ) -> None:
     s3: S3Client = boto3.client("s3", region_name="us-east-1")
     _put_claim(s3, "complete")
 
-    with pytest.raises(TaskFailure) as e:
-        UploadResults("test_upload").run(upload_inputs)
+    outputs = UploadResults("test_upload").run(upload_inputs)
 
-    assert e.value.exit_code == 0
+    assert outputs[UPLOAD_COMPLETE] is True
     assert _keys(s3) == ["claims/2020/001.json.claim"]
 
 

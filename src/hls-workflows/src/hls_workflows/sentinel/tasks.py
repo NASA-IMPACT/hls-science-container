@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,7 +23,12 @@ from hls_workflows.base import (
     Task,
 )
 from hls_workflows.common import Paths
-from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, claimed_upload
+from hls_workflows.common.claim import (
+    POLL_SECONDS,
+    WAIT_SECONDS,
+    Product,
+    upload_once,
+)
 from hls_workflows.common.commands import run_hdf_to_cog
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import (
@@ -660,17 +666,21 @@ class UploadAll(Task):
     ) -> None:
         """Handles production upload logic by delegating to specific product handlers."""
         logger.info("Starting Production Uploads")
-        with claimed_upload(
-            s3,
-            config.claim_path,
-            config.job_id,
-            replace_complete=config.replace_existing,
-            wait_seconds=self.claim_wait_seconds,
-            poll_seconds=self.claim_poll_seconds,
-        ):
-            self._upload_main_product(s3, bundle, config)
-            self._upload_gibs(s3, bundle, config)
-            self._upload_vi(s3, bundle, config)
+        uploads: list[tuple[Product, Callable[[], None]]] = [
+            ("hls", lambda: self._upload_main_product(s3, bundle, config)),
+            ("gibs", lambda: self._upload_gibs(s3, bundle, config)),
+            ("vi", lambda: self._upload_vi(s3, bundle, config)),
+        ]
+        for product, upload in uploads:
+            upload_once(
+                s3,
+                config.claim_path(product),
+                config.job_id,
+                upload,
+                replace_complete=config.replace_existing,
+                wait_seconds=self.claim_wait_seconds,
+                poll_seconds=self.claim_poll_seconds,
+            )
 
     def _upload_main_product(
         self,

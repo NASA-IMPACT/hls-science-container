@@ -5,6 +5,7 @@ from pathlib import Path
 
 from hls_workflows.base import Asset
 from hls_workflows.common import Paths, S3Path
+from hls_workflows.common.claim import Product
 from hls_workflows.constants import PRODUCTS
 from hls_workflows.granules import HlsGranule, Sentinel2Granule
 
@@ -59,20 +60,22 @@ class EnvConfig:
 
         return "/".join(parts)
 
-    @property
-    def claim_path(self) -> S3Path:
-        """Upload claim object for this run's outputs.
+    def claim_path(self, product: Product) -> S3Path:
+        """Upload claim object for one product of this run.
 
-        Twin-granule runs write to their own output prefixes, so they get their
-        own claim. The key ends in ``.claim``, not ``.json``: product manifests
-        are forwarded to LPDAAC by S3 notifications filtered on a ``.json``
-        suffix.
+        Twin-granule runs write the ``hls`` and ``vi`` products to their own
+        output prefixes, so they get their own claims for those. GIBS outputs
+        are shared with the single-granule run, and so is the ``gibs`` claim.
+        The key ends in ``.claim``, not ``.json``: product manifests are
+        forwarded to LPDAAC by S3 notifications filtered on a ``.json`` suffix.
         """
         name = HlsGranule.from_sentinel2("HLS", self.sentinel_granule).to_str()
-        if len(self.granule_ids) > 1:
+        if len(self.granule_ids) > 1 and product != "gibs":
             name = f"{name}.twin"
         doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
-        return S3Path(self.output_bucket, f"claims/S30/{doy}/{name}.json.claim")
+        return S3Path(
+            self.output_bucket, f"claims/S30/{doy}/{name}.{product}.json.claim"
+        )
 
     @property
     def output_path(self) -> S3Path:

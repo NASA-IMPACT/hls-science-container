@@ -21,9 +21,9 @@ from hls_workflows.common.claim import (
     ClaimRecord,
     ClaimStatus,
     acquire_claim,
-    claimed_upload,
     complete_claim,
     fail_claim,
+    upload_once,
     wait_for_claim,
 )
 
@@ -338,42 +338,48 @@ def test_wait_gives_up_after_wait_seconds(s3: S3Client) -> None:
     assert sum(clock.sleeps) == 60
 
 
-def test_claimed_upload_completes_claim(s3: S3Client) -> None:
-    with claimed_upload(s3, PATH, "job-a") as claim:
-        assert body(s3)["status"] == "running"
-    assert claim.job_id == "job-a"
-    assert body(s3)["status"] == "complete"
+def test_upload_once_completes_claim(s3: S3Client) -> None:
+    statuses: list[str] = []
+    assert upload_once(s3, PATH, "job-a", lambda: statuses.append(body(s3)["status"]))
+    assert statuses == ["running"]
+    assert body(s3)["job_id"] == "job-a" and body(s3)["status"] == "complete"
 
 
-def test_claimed_upload_marks_failed_and_reraises(s3: S3Client) -> None:
-    with pytest.raises(RuntimeError, match="boom"):
-        with claimed_upload(s3, PATH, "job-a"):
-            raise RuntimeError("boom")
-    assert body(s3)["status"] == "failed"
-
-
-def test_claimed_upload_marks_failed_on_system_exit(s3: S3Client) -> None:
-    with pytest.raises(SystemExit):
-        with claimed_upload(s3, PATH, "job-a"):
-            raise SystemExit(143)
-    assert body(s3)["status"] == "failed"
-
-
-@pytest.mark.parametrize(("status", "exit_code"), [("complete", 0), ("running", 1)])
-def test_claimed_upload_held_skips_body(
-    s3: S3Client, status: str, exit_code: int
+@pytest.mark.parametrize("error", [RuntimeError("boom"), SystemExit(143)])
+def test_upload_once_marks_failed_and_reraises(
+    s3: S3Client, error: BaseException
 ) -> None:
-    put_claim(s3, status, updated_at=dt.datetime.now(dt.UTC))
-    with pytest.raises(TaskFailure) as e:
-        with claimed_upload(s3, PATH, "job-b", wait_seconds=0.05, poll_seconds=0.01):
-            pytest.fail("body must not run")
-    assert e.value.exit_code == exit_code
+    def upload() -> None:
+        raise error
+
+    with pytest.raises(type(error)):
+        upload_once(s3, PATH, "job-a", upload)
+    assert body(s3)["status"] == "failed"
+
+
+def test_upload_once_skips_complete_claim(s3: S3Client) -> None:
+    put_claim(s3, "complete")
+    assert not upload_once(s3, PATH, "job-b", lambda: pytest.fail("must not run"))
     assert body(s3)["job_id"] == "job-a"
 
 
-def test_claimed_upload_exits_1_when_claim_lost(s3: S3Client) -> None:
+def test_upload_once_exits_1_when_claim_stays_running(s3: S3Client) -> None:
+    put_claim(s3, "running", updated_at=dt.datetime.now(dt.UTC))
     with pytest.raises(TaskFailure) as e:
-        with claimed_upload(s3, PATH, "job-a"):
-            put_claim(s3, "running", job_id="job-b")
+        upload_once(
+            s3,
+            PATH,
+            "job-b",
+            lambda: pytest.fail("must not run"),
+            wait_seconds=0.05,
+            poll_seconds=0.01,
+        )
+    assert e.value.exit_code == 1
+    assert body(s3)["job_id"] == "job-a"
+
+
+def test_upload_once_exits_1_when_claim_lost(s3: S3Client) -> None:
+    with pytest.raises(TaskFailure) as e:
+        upload_once(s3, PATH, "job-a", lambda: put_claim(s3, "running", "job-b"))
     assert e.value.exit_code == 1
     assert body(s3)["job_id"] == "job-b"

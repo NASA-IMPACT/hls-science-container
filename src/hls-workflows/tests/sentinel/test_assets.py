@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 from hls_workflows.sentinel.assets import EnvConfig
@@ -11,7 +12,6 @@ SENTINEL_PATH_TESTS = [
     "output_path",
     "vi_path",
     "gibs_path",
-    "claim_path",
 ]
 
 
@@ -44,11 +44,11 @@ def test_vi_path_lives_in_output_bucket(sentinel_config: EnvConfig) -> None:
 
 
 def test_claim_path(sentinel_config: EnvConfig) -> None:
-    path = sentinel_config.claim_path
+    path = sentinel_config.claim_path("hls")
 
     assert path.bucket == "test-output-bucket"
     name = sentinel_config.output_path.key.rsplit("/", 1)[-1]
-    assert path.key == f"claims/S30/2020001/{name}.json.claim"
+    assert path.key == f"claims/S30/2020001/{name}.hls.json.claim"
     assert not path.key.endswith(".json")
 
 
@@ -78,6 +78,10 @@ def test_twin_granules_get_suffix() -> None:
 
     assert config.output_path.key.endswith("/twin")
     assert config.vi_path.key.endswith("/twin")
-    assert config.claim_path.key.endswith(".twin.json.claim")
+    assert config.claim_path("hls").key.endswith(".twin.hls.json.claim")
+    assert config.claim_path("vi").key.endswith(".twin.vi.json.claim")
+    # Twin and single-granule runs write the same GIBS outputs, so share a claim
+    single = dataclasses.replace(config, granule_ids=config.granule_ids[:1])
+    assert config.claim_path("gibs") == single.claim_path("gibs")
     # GIBS path is not granule-specific, so it gets no twin suffix
     assert not config.gibs_path.key.endswith("/twin")
