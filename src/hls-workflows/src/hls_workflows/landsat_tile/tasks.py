@@ -4,6 +4,7 @@ import datetime as dt
 import logging
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -15,6 +16,12 @@ from hls_workflows.base import (
     DataSource,
     Task,
     TaskFailure,
+)
+from hls_workflows.common.claim import (
+    POLL_SECONDS,
+    WAIT_SECONDS,
+    Product,
+    upload_once,
 )
 from hls_workflows.common.utils import run_command
 from hls_workflows.granules import HlsGranule
@@ -125,6 +132,7 @@ class EnvSource(DataSource):
             gibs_bucket=os.environ["GIBS_OUTPUT_BUCKET"],
             working_dir=working_dir,
             debug_bucket=os.environ.get("DEBUG_BUCKET"),
+            replace_existing=os.getenv("REPLACE_EXISTING", "false").lower() == "true",
         )
 
         if config.working_dir.exists() and self.purge_working_dir:
@@ -719,6 +727,13 @@ class ProcessVi(Task):
 class UploadAll(Task):
     """
     Handles all uploads (Product, Debug, GIBS, VI) based on configuration.
+
+    Attributes
+    ----------
+    claim_wait_seconds : float
+        How long to wait for another job's upload of the same granule.
+    claim_poll_seconds : float
+        Interval between checks while waiting.
     """
 
     requires = (
@@ -732,6 +747,9 @@ class UploadAll(Task):
         VI_MANIFEST_FILE,
     )
     provides = (UPLOAD_COMPLETE,)
+
+    claim_wait_seconds: float = WAIT_SECONDS
+    claim_poll_seconds: float = POLL_SECONDS
 
     def __post_init__(self) -> None:
         # Needed for debug mode
@@ -766,14 +784,27 @@ class UploadAll(Task):
         manifest_file: Path,
     ) -> None:
         """Helper to handle all production upload logic."""
-        logger.info("Uploading main product to S3")
-        self._upload_main_product(s3, config, granule_id, manifest_file)
-
-        logger.info("Uploading GIBS tiles")
-        self._upload_gibs(s3, config, gibs_dir)
-
-        logger.info("Uploading VI files")
-        self._upload_vi(s3, config, granule_id, vi_dir)
+        uploads: list[tuple[Product, Callable[[], None]]] = [
+            (
+                "hls",
+                lambda: self._upload_main_product(
+                    s3, config, granule_id, manifest_file
+                ),
+            ),
+            ("gibs", lambda: self._upload_gibs(s3, config, gibs_dir)),
+            ("vi", lambda: self._upload_vi(s3, config, granule_id, vi_dir)),
+        ]
+        for product, upload in uploads:
+            logger.info(f"Uploading {product} product")
+            upload_once(
+                s3,
+                config.claim_path(granule_id, product),
+                config.job_id,
+                upload,
+                replace_complete=config.replace_existing,
+                wait_seconds=self.claim_wait_seconds,
+                poll_seconds=self.claim_poll_seconds,
+            )
 
     def _upload_main_product(
         self,
