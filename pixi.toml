@@ -6,25 +6,6 @@ channels = ["conda-forge", "s3://hls-conda-channels/stable"]
 preview = ["pixi-build"]
 conda-pypi-map = { conda-forge = { mapping-mode = "replace" } }
 
-[target.linux-64.dependencies]
-# C packages can only be compiled on Linux x86_64
-espa-product-formatter = "=3.5.0"
-espa-surface-reflectance = "=v3.5.1.0"
-hls-libs = "=v3.5.1.3"
-
-[pypi-dependencies]
-hls-utilities = { path = "./src/hls-utilities", editable = false }
-hls-workflows = { path = "./src/hls-workflows", editable = false}
-hls-metadata-validation = { path = "./src/hls-metadata-validation", editable = false }
-# Remote repositories
-hls-browse-imagery-creator = { git = "https://github.com/NASA-IMPACT/hls-browse_imagery", tag = "v1.9"}
-hls-cmr_stac = { git = "https://github.com/NASA-IMPACT/hls-cmr_stac", tag = "v1.9" }
-hls-hdf_to_cog = { git = "https://github.com/NASA-IMPACT/hls-hdf_to_cog", tag = "v2.2" }
-hls-manifest = { git = "https://github.com/NASA-IMPACT/hls-manifest", tag = "v2.2" }
-metadata-creator = { git = "https://github.com/NASA-IMPACT/hls-metadata", rev = "v2.9" }
-hls-thumbnails = { git = "https://github.com/NASA-IMPACT/hls-thumbnails", tag=  "v1.3" }
-hls-vi = { url = "https://github.com/NASA-IMPACT/hls-vi/releases/download/v1.20.2/hls_vi-1.20.2-py3-none-any.whl" }
-
 [dependencies]
 # Dependencies we source via Conda for easier install
 python = ">=3.13,<3.14"
@@ -46,8 +27,31 @@ unzip = "*"
 # matplotlib) runs first and would otherwise pick 4.x
 python-dateutil = ">=2.8,<3"
 fmask = { git = "https://github.com/NASA-IMPACT/fmask-v5", tag = "v5.0.1.post3" }
-# lasrc-rs (TODO: point to released conda package)
-lasrc-rs = { git = "https://github.com/NASA-IMPACT/lasrc-rs", rev = "2c5a859d71bdb8d376281b379435ed99e8e3206e", subdirectory = "conda" }
+# lasrc-rs
+lasrc-rs = "==0.1.2"
+
+[target.linux-64.dependencies]
+# C packages can only be compiled on Linux x86_64
+espa-product-formatter = "=3.5.0"
+espa-surface-reflectance = "=v3.5.1.0"
+hls-libs = "=v3.5.1.3"
+
+[target.osx-arm64.dependencies]
+# This needs to stay for Mac developers until we build/publish osx-arm conda pkg
+lasrc-rs = { git = "https://github.com/NASA-IMPACT/lasrc-rs", tag = "v0.1.2", subdirectory = "conda" }
+
+[pypi-dependencies]
+hls-utilities = { path = "./src/hls-utilities", editable = false }
+hls-workflows = { path = "./src/hls-workflows", editable = false}
+hls-metadata-validation = { path = "./src/hls-metadata-validation", editable = false }
+# Remote repositories
+hls-browse-imagery-creator = { git = "https://github.com/NASA-IMPACT/hls-browse_imagery", tag = "v1.9"}
+hls-cmr_stac = { git = "https://github.com/NASA-IMPACT/hls-cmr_stac", tag = "v1.9" }
+hls-hdf_to_cog = { git = "https://github.com/NASA-IMPACT/hls-hdf_to_cog", tag = "v2.2" }
+hls-manifest = { git = "https://github.com/NASA-IMPACT/hls-manifest", tag = "v2.2" }
+metadata-creator = { git = "https://github.com/NASA-IMPACT/hls-metadata", rev = "v2.9" }
+hls-thumbnails = { git = "https://github.com/NASA-IMPACT/hls-thumbnails", tag=  "v1.3" }
+hls-vi = { url = "https://github.com/NASA-IMPACT/hls-vi/releases/download/v1.20.2/hls_vi-1.20.2-py3-none-any.whl" }
 
 [feature.dev.dependencies]
 ruff = "*"
