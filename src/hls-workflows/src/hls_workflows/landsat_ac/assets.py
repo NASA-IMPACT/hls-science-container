@@ -48,11 +48,8 @@ class EnvConfig:
     replace_existing: bool = False
 
     def claim_path(self, bucket_key: str) -> S3Path:
-        """Upload claim object for the outputs under ``bucket_key``.
-
-        The key ends in ``.claim``, not ``.json``, so S3 notifications filtered
-        on a ``.json`` suffix never see it.
-        """
+        """Upload claim object for the outputs under ``bucket_key``."""
+        # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
         return S3Path(self.output_bucket, f"claims/{bucket_key}.json.claim")
 
     @property

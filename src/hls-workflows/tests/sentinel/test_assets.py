@@ -80,8 +80,10 @@ def test_twin_granules_get_suffix() -> None:
     assert config.vi_path.key.endswith("/twin")
     assert config.claim_path("hls").key.endswith(".twin.hls.json.claim")
     assert config.claim_path("vi").key.endswith(".twin.vi.json.claim")
-    # Twin and single-granule runs write the same GIBS outputs, so share a claim
+    # Twin and single-granule runs write the same GIBS outputs under separate
+    # claims, so a twin run is not blocked by the single-granule run
+    assert config.claim_path("gibs").key.endswith(".twin.gibs.json.claim")
     single = dataclasses.replace(config, granule_ids=config.granule_ids[:1])
-    assert config.claim_path("gibs") == single.claim_path("gibs")
+    assert config.claim_path("gibs") != single.claim_path("gibs")
     # GIBS path is not granule-specific, so it gets no twin suffix
     assert not config.gibs_path.key.endswith("/twin")

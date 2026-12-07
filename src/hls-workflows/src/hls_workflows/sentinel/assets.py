@@ -63,19 +63,17 @@ class EnvConfig:
     def claim_path(self, product: Product) -> S3Path:
         """Upload claim object for one product of this run.
 
-        Twin-granule runs write the ``hls`` and ``vi`` products to their own
-        output prefixes, so they get their own claims for those. GIBS outputs
-        are shared with the single-granule run, and so is the ``gibs`` claim.
-        The key ends in ``.claim``, not ``.json``: product manifests are
-        forwarded to LPDAAC by S3 notifications filtered on a ``.json`` suffix.
+        Twin-granule runs get their own claims for every product. That
+        includes ``gibs``, whose outputs are shared with the single-granule
+        run, so a twin run overwrites the single-granule GIBS outputs.
         """
         name = HlsGranule.from_sentinel2("HLS", self.sentinel_granule).to_str()
-        if len(self.granule_ids) > 1 and product != "gibs":
+        if len(self.granule_ids) > 1:
             name = f"{name}.twin"
         doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
-        return S3Path(
-            self.output_bucket, f"claims/S30/{doy}/{name}.{product}.json.claim"
-        )
+        # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
+        key = f"claims/S30/{doy}/{name}.{product}.json.claim"
+        return S3Path(self.output_bucket, key)
 
     @property
     def output_path(self) -> S3Path:

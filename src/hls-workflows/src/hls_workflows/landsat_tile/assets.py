@@ -56,12 +56,9 @@ class EnvConfig:
     replace_existing: bool = False
 
     def claim_path(self, granule_id: str, product: Product) -> S3Path:
-        """Upload claim object for one product of a given granule.
-
-        The key ends in ``.claim``, not ``.json``: product manifests are
-        forwarded to LPDAAC by S3 notifications filtered on a ``.json`` suffix.
-        """
+        """Upload claim object for one product of a given granule."""
         doy = self.date.strftime("%Y%j")
+        # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
         key = f"claims/L30/{doy}/{granule_id}.{product}.json.claim"
         return S3Path(self.output_bucket, key)
 
