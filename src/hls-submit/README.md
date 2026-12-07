@@ -72,9 +72,10 @@ the workflows record as a CloudWatch metrics dimension; the values are also
 added to job names. `lasrc` additionally tags each job with
 `HLS_EXPERIMENT_LASRC_IMPL=<c|rust>`.
 
-`sentinel` and `landsat-ac` jobs always run the workflow in debug mode,
-because `DEBUG_BUCKET` is always set (default: `--output-bucket`). No products
-are uploaded; the intermediates go to:
+`sentinel` and `landsat-ac` upload their products to `--output-bucket`
+(Sentinel GIBS and VI outputs included). With `--debug-bucket`, the workflow
+runs in debug mode instead: no products are uploaded, and the intermediates go
+to:
 
 - `sentinel`: the whole working directory, to
   `s3://<debug bucket>/<HLS granule ID>/`

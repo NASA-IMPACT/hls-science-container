@@ -172,3 +172,11 @@ def test_sentinel_jobs_environment(granules_csv: Path) -> None:
     assert job.environment["INPUT_PREFIX"] == "datasets/belmanip2/inputs/S30/"
     assert job.environment["LASRC_VERSION"] == "rust"
     assert job.environment["LASRC_AUX_DIR"] == "/var/lasrc_aux"
+
+
+def test_workflow_jobs_without_debug_bucket_run_production(granules_csv: Path) -> None:
+    options = _options(granules_csv, rows=1)
+    [job] = build_jobs(options, "sentinel", "GRANULE_LIST", "c")
+
+    assert "DEBUG_BUCKET" not in job.environment
+    assert job.environment["OUTPUT_BUCKET"] == "out"

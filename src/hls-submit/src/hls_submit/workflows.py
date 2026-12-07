@@ -1,4 +1,4 @@
-"""Submit full HLS workflow jobs (Sentinel-2, Landsat AC) in debug mode."""
+"""Submit full HLS workflow jobs (Sentinel-2, Landsat AC)."""
 
 from __future__ import annotations
 
@@ -14,14 +14,25 @@ LASRC_VERSIONS = ("c", "rust")
 
 
 def build_jobs(
-    options: SubmitOptions, workflow: str, granule_var: str, lasrc_version: str
+    options: SubmitOptions,
+    workflow: str,
+    granule_var: str,
+    lasrc_version: str,
+    environment: dict[str, str] | None = None,
 ) -> list[JobSpec]:
-    """One `hls-workflows <workflow>` job per granule."""
+    """One `hls-workflows <workflow>` job per granule.
+
+    Jobs run in debug mode only when --debug-bucket is given, since the
+    workflows switch on DEBUG_BUCKET being set.
+    """
     base = {
         **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
         "LASRC_AUX_DIR": "/var/lasrc_aux",
         "LASRC_VERSION": lasrc_version,
+        **(environment or {}),
     }
+    if options.debug_bucket is None:
+        del base["DEBUG_BUCKET"]
     return [
         JobSpec(
             name=job_name(workflow, *options.experiment_labels, l1_id),
@@ -48,13 +59,20 @@ def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
 def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
     """Submit Sentinel-2 workflow jobs for the S30 granules in CSV_FILE.
 
-    Jobs always run in debug mode (DEBUG_BUCKET is set):
+    Products, GIBS and VI outputs are uploaded to --output-bucket. With
+    --debug-bucket, the workflow runs in debug mode instead:
 
     - no product, GIBS or VI uploads
     - the whole working directory, intermediates included, is uploaded to
       s3://<debug bucket>/<HLS granule ID>/
     """
-    jobs = build_jobs(options, "sentinel", "GRANULE_LIST", lasrc_version)
+    jobs = build_jobs(
+        options,
+        "sentinel",
+        "GRANULE_LIST",
+        lasrc_version,
+        {"GIBS_OUTPUT_BUCKET": options.output_bucket},
+    )
     submit_jobs(options, "hls-workflows sentinel", jobs)
 
 
@@ -64,7 +82,8 @@ def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
 def landsat_ac(options: SubmitOptions, lasrc_version: str) -> None:
     """Submit Landsat AC workflow jobs for the L30 granules in CSV_FILE.
 
-    Jobs always run in debug mode (DEBUG_BUCKET is set):
+    The HDF and angle outputs are uploaded to --output-bucket. With
+    --debug-bucket, the workflow runs in debug mode instead:
 
     - no HDF or angle uploads
     - the whole granule directory, intermediates included, is uploaded to
