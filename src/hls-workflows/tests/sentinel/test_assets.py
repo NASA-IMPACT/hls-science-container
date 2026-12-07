@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import dataclasses
 from pathlib import Path
 
 from hls_workflows.sentinel.assets import EnvConfig
@@ -80,8 +79,5 @@ def test_twin_granules_get_suffix() -> None:
     assert config.vi_path.key.endswith("/twin")
     assert config.claim_path("hls").key.endswith(".twin.hls.json.claim")
     assert config.claim_path("vi").key.endswith(".twin.vi.json.claim")
-    # Twin and single-granule runs write the same GIBS outputs, so share a claim
-    single = dataclasses.replace(config, granule_ids=config.granule_ids[:1])
-    assert config.claim_path("gibs") == single.claim_path("gibs")
     # GIBS path is not granule-specific, so it gets no twin suffix
     assert not config.gibs_path.key.endswith("/twin")

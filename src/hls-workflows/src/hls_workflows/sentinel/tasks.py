@@ -664,14 +664,18 @@ class UploadAll(Task):
     def _upload_production(
         self, s3: S3Client, bundle: AssetBundle, config: EnvConfig
     ) -> None:
-        """Handles production upload logic by delegating to specific product handlers."""
+        """Upload the HLS, GIBS and VI products.
+
+        The HLS and VI products are each uploaded under a claim. GIBS outputs
+        are not claimed: a twin-granule run must overwrite the GIBS outputs of
+        the single-granule run for the same tile and date.
+        """
         logger.info("Starting Production Uploads")
-        uploads: list[tuple[Product, Callable[[], None]]] = [
+        claimed: list[tuple[Product, Callable[[], None]]] = [
             ("hls", lambda: self._upload_main_product(s3, bundle, config)),
-            ("gibs", lambda: self._upload_gibs(s3, bundle, config)),
             ("vi", lambda: self._upload_vi(s3, bundle, config)),
         ]
-        for product, upload in uploads:
+        for product, upload in claimed:
             upload_once(
                 s3,
                 config.claim_path(product),
@@ -681,6 +685,7 @@ class UploadAll(Task):
                 wait_seconds=self.claim_wait_seconds,
                 poll_seconds=self.claim_poll_seconds,
             )
+        self._upload_gibs(s3, bundle, config)
 
     def _upload_main_product(
         self,

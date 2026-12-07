@@ -322,9 +322,22 @@ def test_UploadAll_completes_claims(
     keys = _product_keys(s3_client, sentinel_config)
     assert f"{sentinel_config.output_path.key}/product.tif" in keys
     assert f"{sentinel_config.vi_path.key}/vi.tif" in keys
-    for product in ("hls", "gibs", "vi"):
+    for product in ("hls", "vi"):
         body = _claim_body(s3_client, sentinel_config, product)
         assert body["status"] == "complete", product
+
+
+def test_UploadAll_overwrites_gibs_outputs(
+    upload_all_inputs: AssetBundle, sentinel_config: EnvConfig, s3_client: S3Client
+) -> None:
+    _put_claim(s3_client, sentinel_config, "hls", "complete")
+    _put_claim(s3_client, sentinel_config, "vi", "complete")
+
+    UploadAll("Upload").run(upload_all_inputs)
+
+    keys = _product_keys(s3_client, sentinel_config)
+    assert keys
+    assert all(k.startswith(sentinel_config.gibs_path.key) for k in keys)
 
 
 def test_UploadAll_skips_completed_product(
