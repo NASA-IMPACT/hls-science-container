@@ -42,13 +42,8 @@ def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
     )(func)
 
 
-def _require_sensor(options: SubmitOptions, sensor: str, command: str) -> None:
-    if options.sensor != sensor:
-        raise click.UsageError(f"{command} jobs need --sensor {sensor}")
-
-
 @click.command()
-@submit_options
+@submit_options(sensor="S30")
 @_lasrc_version_option
 def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
     """Submit Sentinel-2 workflow jobs for the S30 granules in CSV_FILE.
@@ -59,13 +54,12 @@ def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
     - the whole working directory, intermediates included, is uploaded to
       s3://<debug bucket>/<HLS granule ID>/
     """
-    _require_sensor(options, "S30", "sentinel")
     jobs = build_jobs(options, "sentinel", "GRANULE_LIST", lasrc_version)
     submit_jobs(options, "hls-workflows sentinel", jobs)
 
 
 @click.command("landsat-ac")
-@submit_options
+@submit_options(sensor="L30")
 @_lasrc_version_option
 def landsat_ac(options: SubmitOptions, lasrc_version: str) -> None:
     """Submit Landsat AC workflow jobs for the L30 granules in CSV_FILE.
@@ -76,6 +70,5 @@ def landsat_ac(options: SubmitOptions, lasrc_version: str) -> None:
     - the whole granule directory, intermediates included, is uploaded to
       s3://<debug bucket>/<granule>_<timestamp>/
     """
-    _require_sensor(options, "L30", "landsat-ac")
     jobs = build_jobs(options, "landsat-ac", "GRANULE", lasrc_version)
     submit_jobs(options, "hls-workflows landsat-ac", jobs)

@@ -293,6 +293,13 @@ class SubmitOptions:
 
 _SUBMIT_OPTION_NAMES = [f.name for f in fields(SubmitOptions)]
 
+_SENSOR_OPTION = click.option(
+    "--sensor",
+    type=click.Choice(list(SENSORS)),
+    required=True,
+    help="Submit only this sensor's granules, by L1 ID (LC08/LC09 or S2A-D).",
+)
+
 _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any]]] = [
     click.argument(
         "csv_file", type=click.Path(exists=True, dir_okay=False, path_type=Path)
@@ -304,12 +311,6 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
             "CSV column holding the L1 input granule IDs. Optional for a "
             "single-column file, with or without a header."
         ),
-    ),
-    click.option(
-        "--sensor",
-        type=click.Choice(list(SENSORS)),
-        required=True,
-        help="Submit only this sensor's granules, by L1 ID (LC08/LC09 or S2A-D).",
     ),
     click.option(
         "--rows",
@@ -412,18 +413,35 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
 ]
 
 
-def submit_options(func: Callable[..., None]) -> Callable[..., None]:
-    """Add the shared submit options, passed to ``func`` as a ``SubmitOptions``."""
+def submit_options(
+    sensor: str | None = None,
+) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Add the shared submit options, passed to ``func`` as a ``SubmitOptions``.
 
-    @functools.wraps(func)
-    def wrapper(**kwargs: Any) -> None:
-        options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
-        func(options, **kwargs)
+    Parameters
+    ----------
+    sensor
+        Fixed sensor for a single-sensor command. When given, the command has
+        no ``--sensor`` option and only this sensor's granules are submitted.
+    """
+    decorators = list(_SUBMIT_OPTION_DECORATORS)
+    if sensor is None:
+        decorators.insert(2, _SENSOR_OPTION)
 
-    decorated: Callable[..., Any] = wrapper
-    for decorator in reversed(_SUBMIT_OPTION_DECORATORS):
-        decorated = decorator(decorated)
-    return decorated
+    def decorate(func: Callable[..., None]) -> Callable[..., None]:
+        @functools.wraps(func)
+        def wrapper(**kwargs: Any) -> None:
+            if sensor is not None:
+                kwargs["sensor"] = sensor
+            options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
+            func(options, **kwargs)
+
+        decorated: Callable[..., Any] = wrapper
+        for decorator in reversed(decorators):
+            decorated = decorator(decorated)
+        return decorated
+
+    return decorate
 
 
 # ----- Submission

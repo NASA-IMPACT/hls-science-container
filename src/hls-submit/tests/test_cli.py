@@ -337,8 +337,6 @@ def test_sentinel_submit_debug_mode(
             "sentinel",
             str(granules_csv),
             *CSV_ARGS,
-            "--sensor",
-            "S30",
             "--stack-name",
             stack["name"],
             "--rows",
@@ -355,16 +353,6 @@ def test_sentinel_submit_debug_mode(
     assert "-> job-1" in result.output
 
 
-def test_sentinel_requires_s30(aws: dict[str, Stubber], granules_csv: Path) -> None:
-    result = CliRunner().invoke(
-        cli,
-        ["sentinel", str(granules_csv), *CSV_ARGS, "--sensor", "L30"],
-    )
-
-    assert result.exit_code != 0
-    assert "--sensor S30" in result.output
-
-
 def test_landsat_ac_dry_run_looks_up_stack(
     aws: dict[str, Stubber],
     stack: dict[str, str],
@@ -379,8 +367,6 @@ def test_landsat_ac_dry_run_looks_up_stack(
             "landsat-ac",
             str(granules_csv),
             *CSV_ARGS,
-            "--sensor",
-            "L30",
             "--stack-name",
             stack["name"],
         ],
@@ -409,8 +395,6 @@ def test_construct_names_override_sensor_defaults(
             "sentinel",
             str(granules_csv),
             *CSV_ARGS,
-            "--sensor",
-            "S30",
             "--stack-name",
             stack["name"],
             "--job-queue-name",
@@ -439,8 +423,6 @@ def test_unknown_construct_name_lists_available(
             "landsat-ac",
             str(granules_csv),
             *CSV_ARGS,
-            "--sensor",
-            "L30",
             "--stack-name",
             stack["name"],
             "--job-queue-name",

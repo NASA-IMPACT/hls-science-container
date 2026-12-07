@@ -47,14 +47,14 @@ hls-submit fmask Belmanip2_HLS_sample_S2.csv --sensor S30 --rows 5 \
     --requester-pays --submit
 
 # Full workflows in debug mode: intermediates go to the debug bucket
-hls-submit sentinel granules.txt --sensor S30 --rows 1 \
+hls-submit sentinel granules.txt --rows 1 \
     --input-bucket hls-validation-datasets \
     --debug-bucket hls-validation-datasets --lasrc-version rust --submit
-hls-submit landsat-ac granules.txt --sensor L30 --rows 1 \
+hls-submit landsat-ac granules.txt --rows 1 \
     --debug-bucket hls-validation-datasets --submit
 
 # Another queue in the stack
-hls-submit sentinel granules.txt --sensor S30 \
+hls-submit sentinel granules.txt \
     --job-queue-name BatchSentinelHistoricJobQueue
 
 hls-submit terminate --sensor S30
@@ -63,7 +63,8 @@ hls-submit terminate --sensor S30 --terminate
 ```
 
 `--sensor` filters rows by the L1 ID (`LC08`/`LC09` for L30, `S2A`-`S2D` for
-S30), so a CSV mixing both sensors works. `.SAFE` suffixes and `A+B` twin
+S30), so a CSV mixing both sensors works. `sentinel` (S30) and `landsat-ac`
+(L30) have a fixed sensor and no `--sensor` option. `.SAFE` suffixes and `A+B` twin
 granules are cleaned up.
 
 `--experiment KEY=VALUE` (repeatable) sets `HLS_EXPERIMENT_<KEY>=VALUE`, which

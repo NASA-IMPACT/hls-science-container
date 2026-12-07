@@ -42,7 +42,7 @@ def build_jobs(options: SubmitOptions, impls: tuple[str, ...]) -> list[JobSpec]:
 
 
 @click.command()
-@submit_options
+@submit_options()
 @click.option(
     "--lasrc-impl",
     "impls",
