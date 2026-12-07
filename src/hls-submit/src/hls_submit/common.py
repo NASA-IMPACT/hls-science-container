@@ -161,6 +161,18 @@ def _parse_experiments(
 
 
 # ----- Shared CLI options
+def _per_sensor(attr: str) -> str:
+    return ", ".join(f"{k}: {getattr(v, attr)}" for k, v in SENSORS.items())
+
+
+job_queue_name_option = click.option(
+    "--job-queue-name",
+    default=None,
+    help=(
+        "Job queue to look up in --stack-name, by CDK construct name (its "
+        f"logical ID without the hash). Default per --sensor ({_per_sensor('job_queue')})."
+    ),
+)
 stack_name_option = click.option(
     "--stack-name",
     envvar="HLS_STACK_NAME",
@@ -189,6 +201,8 @@ class SubmitOptions:
     region: str
     job_queue: str | None
     job_definition: str | None
+    job_queue_name: str | None
+    job_definition_name: str | None
     input_bucket: str | None
     input_prefix: str | None
     requester_pays: bool
@@ -263,10 +277,14 @@ class SubmitOptions:
 
             cfn = cloudformation_client(self.region)
             queue = self.job_queue or find_job_queue(
-                cfn, self.stack_name, self.sensor_config.job_queue
+                cfn,
+                self.stack_name,
+                self.job_queue_name or self.sensor_config.job_queue,
             )
             definition = self.job_definition or find_job_definition(
-                cfn, self.stack_name, self.sensor_config.job_definition
+                cfn,
+                self.stack_name,
+                self.job_definition_name or self.sensor_config.job_definition,
             )
         except ResourceLookupError as err:
             raise click.ClickException(str(err)) from err
@@ -318,14 +336,23 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
     click.option(
         "--job-queue",
         default=None,
-        help="Job queue name or ARN. Default: looked up from the stack.",
+        help=("Job queue name or ARN, used as is. Default: looked up from the stack."),
     ),
     click.option(
         "--job-definition",
         default=None,
         help=(
-            "Job definition name or ARN, without a revision. "
+            "Job definition name or ARN, without a revision, used as is. "
             "Default: looked up from the stack."
+        ),
+    ),
+    job_queue_name_option,
+    click.option(
+        "--job-definition-name",
+        default=None,
+        help=(
+            "Job definition to look up in --stack-name, by CDK construct name. "
+            f"Default per --sensor ({_per_sensor('job_definition')})."
         ),
     ),
     click.option(
