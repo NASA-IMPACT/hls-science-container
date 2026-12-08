@@ -12,6 +12,9 @@ Real HLS v2.0 granule metadata, one granule per product:
   likewise `HLSS30`). Edit: the `DataGranule/AdditionalFile` elements were
   removed; LP DAAC adds them at ingest, they are not part of the pipeline's
   `.cmr.xml`, and `metadata_creator`'s `Granule.xsd` does not allow them.
+  `DataGranule/ProducerGranuleId` is set to the pipeline's value, which is
+  the granule name without the `.v2.0` suffix; the published CMR record has
+  the suffix.
 - `*_stac.json`: the published STAC Item, unmodified, from
   `https://data.lpdaac.earthdatacloud.nasa.gov/lp-prod-public/HLS{L,S}30.020/<granule>/<granule>_stac.json`.
 - `*.<asset>.tif.json`: `hls-validate-metadata dump` of the published COGs

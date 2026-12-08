@@ -21,6 +21,7 @@ from hls_workflows.base import (
     Task,
     TaskFailure,
 )
+from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, upload_once
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import FMASK_VERSION_STRINGS
 from hls_workflows.utils import validate_command
@@ -80,6 +81,7 @@ class EnvSource(DataSource):
             working_dir=working_dir,
             granule_dir=granule_dir,
             debug_bucket=os.environ.get("DEBUG_BUCKET"),
+            replace_existing=os.getenv("REPLACE_EXISTING", "false").lower() == "true",
         )
 
         if config.granule_dir.exists() and self.purge_granule_dir:
@@ -469,10 +471,24 @@ class AddFmaskSds(Task):
 class UploadResults(Task):
     """
     Uploads the final results to the specified S3 bucket.
+
+    A job that finds another job uploading the same scene waits for it rather
+    than exiting: a successful exit lets tiling start, and tiling must only
+    read a complete set of outputs.
+
+    Attributes
+    ----------
+    claim_wait_seconds : float
+        How long to wait for another job's upload of the same scene.
+    claim_poll_seconds : float
+        Interval between checks while waiting.
     """
 
     requires = (CONFIG, METADATA, FINAL_HDF, GRANULE_DIR)
     provides = (UPLOAD_COMPLETE,)
+
+    claim_wait_seconds: float = WAIT_SECONDS
+    claim_poll_seconds: float = POLL_SECONDS
 
     def run(self, inputs: AssetBundle) -> AssetBundle:
         """
@@ -512,6 +528,25 @@ class UploadResults(Task):
         granule_dir: Path,
     ) -> None:
         """Handles production upload logic."""
+        upload_once(
+            s3,
+            config.claim_path(meta.bucket_key),
+            config.job_id,
+            lambda: self._upload_scene(s3, config, meta, final_hdf, granule_dir),
+            replace_complete=config.replace_existing,
+            wait_seconds=self.claim_wait_seconds,
+            poll_seconds=self.claim_poll_seconds,
+        )
+
+    def _upload_scene(
+        self,
+        s3: S3Client,
+        config: EnvConfig,
+        meta: ProcessingMetadata,
+        final_hdf: Path,
+        granule_dir: Path,
+    ) -> None:
+        """Uploads the HDF and angle files."""
         bucket = config.output_bucket
         bucket_key = meta.bucket_key
         hdf_key = f"{bucket_key}/{final_hdf.name}"

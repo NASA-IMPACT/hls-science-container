@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 import os
 import shutil
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -22,6 +23,12 @@ from hls_workflows.base import (
     Task,
 )
 from hls_workflows.common import Paths
+from hls_workflows.common.claim import (
+    POLL_SECONDS,
+    WAIT_SECONDS,
+    Product,
+    upload_once,
+)
 from hls_workflows.common.commands import run_hdf_to_cog
 from hls_workflows.common.utils import run_command
 from hls_workflows.constants import (
@@ -617,6 +624,13 @@ class UploadAll(Task):
     """
     Handles all S2 uploads (Product, Debug, GIBS, VI).
     Mirrors the upload logic in sentinel.sh.
+
+    Attributes
+    ----------
+    claim_wait_seconds : float
+        How long to wait for another job's upload of the same granule.
+    claim_poll_seconds : float
+        Interval between checks while waiting.
     """
 
     requires = (
@@ -633,6 +647,9 @@ class UploadAll(Task):
     )
     provides = (UPLOAD_COMPLETE,)
 
+    claim_wait_seconds: float = WAIT_SECONDS
+    claim_poll_seconds: float = POLL_SECONDS
+
     def run(self, bundle: AssetBundle) -> AssetBundle:
         config = bundle[CONFIG]
         s3 = boto3.client("s3")
@@ -647,11 +664,23 @@ class UploadAll(Task):
     def _upload_production(
         self, s3: S3Client, bundle: AssetBundle, config: EnvConfig
     ) -> None:
-        """Handles production upload logic by delegating to specific product handlers."""
+        """Upload the HLS, GIBS and VI products, each under its own claim."""
         logger.info("Starting Production Uploads")
-        self._upload_main_product(s3, bundle, config)
-        self._upload_gibs(s3, bundle, config)
-        self._upload_vi(s3, bundle, config)
+        uploads: list[tuple[Product, Callable[[], None]]] = [
+            ("hls", lambda: self._upload_main_product(s3, bundle, config)),
+            ("gibs", lambda: self._upload_gibs(s3, bundle, config)),
+            ("vi", lambda: self._upload_vi(s3, bundle, config)),
+        ]
+        for product, upload in uploads:
+            upload_once(
+                s3,
+                config.claim_path(product),
+                config.job_id,
+                upload,
+                replace_complete=config.replace_existing,
+                wait_seconds=self.claim_wait_seconds,
+                poll_seconds=self.claim_poll_seconds,
+            )
 
     def _upload_main_product(
         self,
