@@ -664,7 +664,7 @@ class UploadAll(Task):
     def _upload_production(
         self, s3: S3Client, bundle: AssetBundle, config: EnvConfig
     ) -> None:
-        """Handles production upload logic by delegating to specific product handlers."""
+        """Upload the HLS, GIBS and VI products, each under its own claim."""
         logger.info("Starting Production Uploads")
         uploads: list[tuple[Product, Callable[[], None]]] = [
             ("hls", lambda: self._upload_main_product(s3, bundle, config)),
