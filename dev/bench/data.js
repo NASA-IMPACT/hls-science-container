@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1796764432618,
+  "lastUpdate": 1796770705566,
   "repoUrl": "https://github.com/NASA-IMPACT/hls-science-container",
   "entries": {
     "HLS pipeline benchmarks": [
@@ -4961,6 +4961,120 @@ window.BENCHMARK_DATA = {
           {
             "name": "sentinel-ac avg_cpu_percent [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
             "value": 107.4,
+            "unit": "%"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "email": "49699333+dependabot[bot]@users.noreply.github.com",
+            "name": "dependabot[bot]",
+            "username": "dependabot[bot]"
+          },
+          "committer": {
+            "email": "noreply@github.com",
+            "name": "GitHub",
+            "username": "web-flow"
+          },
+          "distinct": true,
+          "id": "f19629cd737f6decfc85aac37a8dc9dda2cf7763",
+          "message": "chore: bump debian from `99c0b25` to `e67eeea` (#95)\n\nSigned-off-by: dependabot[bot] <support@github.com>\nCo-authored-by: dependabot[bot] <49699333+dependabot[bot]@users.noreply.github.com>\nCo-authored-by: Chris Holden <ceholden@users.noreply.github.com>",
+          "timestamp": "2026-12-08T17:37:45-05:00",
+          "tree_id": "08ee647297276da7762f6bfa39276bfcd87c305b",
+          "url": "https://github.com/NASA-IMPACT/hls-science-container/commit/f19629cd737f6decfc85aac37a8dc9dda2cf7763"
+        },
+        "date": 1796770704928,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "Fmask runtime_seconds [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 297.432,
+            "unit": "s"
+          },
+          {
+            "name": "Fmask peak_memory_mb [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 11322.7,
+            "unit": "MB"
+          },
+          {
+            "name": "Fmask avg_cpu_percent [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 171.8,
+            "unit": "%"
+          },
+          {
+            "name": "LaSRC runtime_seconds [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 22.183,
+            "unit": "s"
+          },
+          {
+            "name": "LaSRC peak_memory_mb [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 4618.1,
+            "unit": "MB"
+          },
+          {
+            "name": "LaSRC avg_cpu_percent [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 136,
+            "unit": "%"
+          },
+          {
+            "name": "landsat-ac runtime_seconds [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 384.357,
+            "unit": "s"
+          },
+          {
+            "name": "landsat-ac peak_memory_mb [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 11341.9,
+            "unit": "MB"
+          },
+          {
+            "name": "landsat-ac avg_cpu_percent [LC08_L1TP_184033_20260103_20260107_02_T1 (v5)]",
+            "value": 154.8,
+            "unit": "%"
+          },
+          {
+            "name": "Fmask runtime_seconds [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 149.341,
+            "unit": "s"
+          },
+          {
+            "name": "Fmask peak_memory_mb [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 6713.7,
+            "unit": "MB"
+          },
+          {
+            "name": "Fmask avg_cpu_percent [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 111.5,
+            "unit": "%"
+          },
+          {
+            "name": "LaSRC runtime_seconds [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 133.948,
+            "unit": "s"
+          },
+          {
+            "name": "LaSRC peak_memory_mb [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 13174.3,
+            "unit": "MB"
+          },
+          {
+            "name": "LaSRC avg_cpu_percent [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 100.7,
+            "unit": "%"
+          },
+          {
+            "name": "sentinel-ac runtime_seconds [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 398.253,
+            "unit": "s"
+          },
+          {
+            "name": "sentinel-ac peak_memory_mb [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 13210.9,
+            "unit": "MB"
+          },
+          {
+            "name": "sentinel-ac avg_cpu_percent [S2A_MSIL1C_20261108T085531_N0513_R064_T35NLH_20261108T122023 (v5)]",
+            "value": 103.9,
             "unit": "%"
           }
         ]
