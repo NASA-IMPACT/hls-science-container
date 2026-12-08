@@ -6,6 +6,7 @@ from pathlib import Path
 
 from hls_workflows.base import Asset
 from hls_workflows.common import S3Path
+from hls_workflows.common.claim import Product
 
 # --- Data Structures ---
 
@@ -37,6 +38,8 @@ class EnvConfig:
         GIBS output bucket.
     debug_bucket : str | None
         Optional debug bucket.
+    replace_existing : bool
+        Re-upload a granule whose upload claim another job completed.
     """
 
     job_id: str
@@ -50,6 +53,14 @@ class EnvConfig:
     gibs_bucket: str
     working_dir: Path
     debug_bucket: str | None = None
+    replace_existing: bool = False
+
+    def claim_path(self, granule_id: str, product: Product) -> S3Path:
+        """Upload claim object for one product of a given granule."""
+        doy = self.date.strftime("%Y%j")
+        # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
+        key = f"claims/L30/{doy}/{granule_id}.{product}.json.claim"
+        return S3Path(self.output_bucket, key)
 
     def output_path(self, granule_id: str) -> S3Path:
         """Main HLS product output location for a given granule.

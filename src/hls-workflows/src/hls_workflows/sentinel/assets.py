@@ -5,6 +5,7 @@ from pathlib import Path
 
 from hls_workflows.base import Asset
 from hls_workflows.common import Paths, S3Path
+from hls_workflows.common.claim import Product
 from hls_workflows.constants import PRODUCTS
 from hls_workflows.granules import HlsGranule, Sentinel2Granule
 
@@ -58,6 +59,21 @@ class EnvConfig:
             parts.append("twin")
 
         return "/".join(parts)
+
+    def claim_path(self, product: Product) -> S3Path:
+        """Upload claim object for one product of this run.
+
+        Twin-granule runs get their own claims for every product. That
+        includes ``gibs``, whose outputs are shared with the single-granule
+        run, so a twin run overwrites the single-granule GIBS outputs.
+        """
+        name = HlsGranule.from_sentinel2("HLS", self.sentinel_granule).to_str()
+        if len(self.granule_ids) > 1:
+            name = f"{name}.twin"
+        doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
+        # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
+        key = f"claims/S30/{doy}/{name}.{product}.json.claim"
+        return S3Path(self.output_bucket, key)
 
     @property
     def output_path(self) -> S3Path:
