@@ -8,7 +8,8 @@
   </Collection>
   <DataGranule>
     <DataGranuleSizeInBytes>65550378</DataGranuleSizeInBytes>
-    <ProducerGranuleId>HLS.S30.T55GEM.2026309T235229.v2.0</ProducerGranuleId>
+    <!-- ProducerGranuleId is the metadata_creator output, without the ".v2.0" suffix. The published CMR record has ".v2.0" (equal to GranuleUR). -->
+    <ProducerGranuleId>HLS.S30.T55GEM.2026309T235229</ProducerGranuleId>
     <DayNightFlag>DAY</DayNightFlag>
     <ProductionDateTime>2026-11-11T18:53:04.000000Z</ProductionDateTime>
     <LocalVersionId>2.0</LocalVersionId>
