@@ -48,6 +48,7 @@ jobs:
         run: echo "LOCK_HASH=$(sha256sum pixi.lock | awk '{print $1}')" >> $GITHUB_ENV
 
       - name: Build and Push Release to ECR
+        id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -67,3 +68,30 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=registry,ref=${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:cache
           cache-to: type=registry,ref=${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:cache,mode=max,image-manifest=true,oci-mediatypes=true
+
+      - name: Write image URIs to job summary
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          {
+            echo "### Pushed to ECR"
+            echo
+            if [ -n "$DIGEST" ]; then
+              echo "Digest-pinned URI:"
+              echo
+              echo '```'
+              echo "$IMAGE@$DIGEST"
+              echo '```'
+              echo
+            fi
+            echo "Tags:"
+            echo
+            while IFS= read -r tag; do
+              [ -n "$tag" ] || continue
+              echo '```'
+              echo "$tag"
+              echo '```'
+            done <<< "$TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
