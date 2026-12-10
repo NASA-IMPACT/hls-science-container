@@ -161,6 +161,18 @@ def _parse_experiments(
 
 
 # ----- Shared CLI options
+def _per_sensor(attr: str) -> str:
+    return ", ".join(f"{k}: {getattr(v, attr)}" for k, v in SENSORS.items())
+
+
+job_queue_name_option = click.option(
+    "--job-queue-name",
+    default=None,
+    help=(
+        "Job queue to look up in --stack-name, by CDK construct name (its "
+        f"logical ID without the hash). Default per --sensor ({_per_sensor('job_queue')})."
+    ),
+)
 stack_name_option = click.option(
     "--stack-name",
     envvar="HLS_STACK_NAME",
@@ -189,6 +201,8 @@ class SubmitOptions:
     region: str
     job_queue: str | None
     job_definition: str | None
+    job_queue_name: str | None
+    job_definition_name: str | None
     input_bucket: str | None
     input_prefix: str | None
     requester_pays: bool
@@ -263,10 +277,14 @@ class SubmitOptions:
 
             cfn = cloudformation_client(self.region)
             queue = self.job_queue or find_job_queue(
-                cfn, self.stack_name, self.sensor_config.job_queue
+                cfn,
+                self.stack_name,
+                self.job_queue_name or self.sensor_config.job_queue,
             )
             definition = self.job_definition or find_job_definition(
-                cfn, self.stack_name, self.sensor_config.job_definition
+                cfn,
+                self.stack_name,
+                self.job_definition_name or self.sensor_config.job_definition,
             )
         except ResourceLookupError as err:
             raise click.ClickException(str(err)) from err
@@ -274,6 +292,13 @@ class SubmitOptions:
 
 
 _SUBMIT_OPTION_NAMES = [f.name for f in fields(SubmitOptions)]
+
+_SENSOR_OPTION = click.option(
+    "--sensor",
+    type=click.Choice(list(SENSORS)),
+    required=True,
+    help="Submit only this sensor's granules, by L1 ID (LC08/LC09 or S2A-D).",
+)
 
 _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any]]] = [
     click.argument(
@@ -286,12 +311,6 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
             "CSV column holding the L1 input granule IDs. Optional for a "
             "single-column file, with or without a header."
         ),
-    ),
-    click.option(
-        "--sensor",
-        type=click.Choice(list(SENSORS)),
-        required=True,
-        help="Submit only this sensor's granules, by L1 ID (LC08/LC09 or S2A-D).",
     ),
     click.option(
         "--rows",
@@ -318,14 +337,23 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
     click.option(
         "--job-queue",
         default=None,
-        help="Job queue name or ARN. Default: looked up from the stack.",
+        help=("Job queue name or ARN, used as is. Default: looked up from the stack."),
     ),
     click.option(
         "--job-definition",
         default=None,
         help=(
-            "Job definition name or ARN, without a revision. "
+            "Job definition name or ARN, without a revision, used as is. "
             "Default: looked up from the stack."
+        ),
+    ),
+    job_queue_name_option,
+    click.option(
+        "--job-definition-name",
+        default=None,
+        help=(
+            "Job definition to look up in --stack-name, by CDK construct name. "
+            f"Default per --sensor ({_per_sensor('job_definition')})."
         ),
     ),
     click.option(
@@ -385,18 +413,35 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
 ]
 
 
-def submit_options(func: Callable[..., None]) -> Callable[..., None]:
-    """Add the shared submit options, passed to ``func`` as a ``SubmitOptions``."""
+def submit_options(
+    sensor: str | None = None,
+) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Add the shared submit options, passed to ``func`` as a ``SubmitOptions``.
 
-    @functools.wraps(func)
-    def wrapper(**kwargs: Any) -> None:
-        options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
-        func(options, **kwargs)
+    Parameters
+    ----------
+    sensor
+        Fixed sensor for a single-sensor command. When given, the command has
+        no ``--sensor`` option and only this sensor's granules are submitted.
+    """
+    decorators = list(_SUBMIT_OPTION_DECORATORS)
+    if sensor is None:
+        decorators.insert(2, _SENSOR_OPTION)
 
-    decorated: Callable[..., Any] = wrapper
-    for decorator in reversed(_SUBMIT_OPTION_DECORATORS):
-        decorated = decorator(decorated)
-    return decorated
+    def decorate(func: Callable[..., None]) -> Callable[..., None]:
+        @functools.wraps(func)
+        def wrapper(**kwargs: Any) -> None:
+            if sensor is not None:
+                kwargs["sensor"] = sensor
+            options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
+            func(options, **kwargs)
+
+        decorated: Callable[..., Any] = wrapper
+        for decorator in reversed(decorators):
+            decorated = decorator(decorated)
+        return decorated
+
+    return decorate
 
 
 # ----- Submission

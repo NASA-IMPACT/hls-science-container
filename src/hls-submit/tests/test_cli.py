@@ -206,7 +206,7 @@ def test_terminate_requires_target(aws: dict[str, Stubber]) -> None:
     result = CliRunner().invoke(cli, ["terminate"])
 
     assert result.exit_code != 0
-    assert "Pass --job-queue, or --sensor with --stack-name" in result.output
+    assert "Pass --job-queue, or --sensor or --job-queue-name" in result.output
 
 
 def test_lookup_requires_stack_name(
@@ -307,3 +307,159 @@ def test_terminate_jobs_concurrently_collects_failures() -> None:
     assert sorted(job_id for job_id, _ in batch.calls) == sorted(j[0] for j in jobs)
     assert all(reason == "why" for _, reason in batch.calls)
     assert sorted(f[0] for f in failures) == ["job-11", "job-3"]
+
+
+def test_sentinel_submit_debug_mode(
+    aws: dict[str, Stubber],
+    stack: dict[str, str],
+    stack_resources_response: dict[str, Any],
+    granules_csv: Path,
+) -> None:
+    _stub_stack_lookups(aws, stack["name"], stack_resources_response)
+    granule = "S2A_MSIL1C_20200101T102431_N0208_R065_T32TQM_20200101T122841"
+    aws["batch"].add_response(
+        "submit_job",
+        {"jobName": "x", "jobId": "job-1"},
+        {
+            "jobName": f"sentinel-{granule}",
+            "jobQueue": stack["sentinel_queue"],
+            "jobDefinition": stack["sentinel_job_definition"],
+            "containerOverrides": {
+                "command": ["hls-workflows sentinel"],
+                "environment": ANY,
+            },
+        },
+    )
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "sentinel",
+            str(granules_csv),
+            *CSV_ARGS,
+            "--stack-name",
+            stack["name"],
+            "--rows",
+            "1",
+            "--debug-bucket",
+            "hls-validation-datasets",
+            "--lasrc-version",
+            "rust",
+            "--submit",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "-> job-1" in result.output
+
+
+def test_landsat_ac_dry_run_looks_up_stack(
+    aws: dict[str, Stubber],
+    stack: dict[str, str],
+    stack_resources_response: dict[str, Any],
+    granules_csv: Path,
+) -> None:
+    _stub_stack_lookups(aws, stack["name"], stack_resources_response)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "landsat-ac",
+            str(granules_csv),
+            *CSV_ARGS,
+            "--stack-name",
+            stack["name"],
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "job-queue/BatchLandsatAcJobQueue" in result.output
+    assert "job-definition/LandsatTaskBatchJob" in result.output
+    assert (
+        "would submit landsat-ac-LC08_L1TP_044032_20250111_20250111_02_RT "
+        "(GRANULE=LC08_L1TP_044032_20250111_20250111_02_RT)" in result.output
+    )
+
+
+def test_construct_names_override_sensor_defaults(
+    aws: dict[str, Stubber],
+    stack: dict[str, str],
+    stack_resources_response: dict[str, Any],
+    granules_csv: Path,
+) -> None:
+    _stub_stack_lookups(aws, stack["name"], stack_resources_response)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "sentinel",
+            str(granules_csv),
+            *CSV_ARGS,
+            "--stack-name",
+            stack["name"],
+            "--job-queue-name",
+            "BatchSentinelHistoricJobQueue",
+            "--job-definition-name",
+            "LandsatTaskBatchJob",
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert f"queue={stack['sentinel_historic_queue']}\n" in result.output
+    assert "job-definition/LandsatTaskBatchJob" in result.output
+
+
+def test_unknown_construct_name_lists_available(
+    aws: dict[str, Stubber],
+    stack: dict[str, str],
+    stack_resources_response: dict[str, Any],
+    granules_csv: Path,
+) -> None:
+    _stub_stack_lookups(aws, stack["name"], stack_resources_response, count=1)
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "landsat-ac",
+            str(granules_csv),
+            *CSV_ARGS,
+            "--stack-name",
+            stack["name"],
+            "--job-queue-name",
+            "NoSuchQueue",
+        ],
+    )
+
+    assert result.exit_code != 0
+    assert "BatchLandsatAcJobQueueD5A33C58" in result.output
+
+
+def test_terminate_by_construct_name(
+    aws: dict[str, Stubber],
+    stack: dict[str, str],
+    stack_resources_response: dict[str, Any],
+) -> None:
+    _stub_stack_lookups(aws, stack["name"], stack_resources_response, count=1)
+    for state in ("SUBMITTED", "PENDING", "RUNNABLE", "STARTING", "RUNNING"):
+        aws["batch"].add_response(
+            "list_jobs",
+            {"jobSummaryList": []},
+            {"jobQueue": stack["sentinel_historic_queue"], "jobStatus": state},
+        )
+
+    result = CliRunner().invoke(
+        cli,
+        [
+            "terminate",
+            "--job-queue-name",
+            "BatchSentinelHistoricJobQueue",
+            "--stack-name",
+            stack["name"],
+        ],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert (
+        f"No active jobs found in queue {stack['sentinel_historic_queue']}"
+        in result.output
+    )

@@ -1,0 +1,93 @@
+"""Submit full HLS workflow jobs (Sentinel-2, Landsat AC)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+import click
+
+from .common import JobSpec, SubmitOptions, job_name, submit_jobs, submit_options
+
+DEFAULT_S30_INPUT_PREFIX = "datasets/belmanip2/inputs/S30/"
+LASRC_VERSIONS = ("c", "rust")
+
+
+def build_jobs(
+    options: SubmitOptions,
+    workflow: str,
+    granule_var: str,
+    lasrc_version: str,
+    environment: dict[str, str] | None = None,
+) -> list[JobSpec]:
+    """One `hls-workflows <workflow>` job per granule.
+
+    Jobs run in debug mode only when --debug-bucket is given, since the
+    workflows switch on DEBUG_BUCKET being set.
+    """
+    base = {
+        **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
+        "LASRC_AUX_DIR": "/var/lasrc_aux",
+        "LASRC_VERSION": lasrc_version,
+        **(environment or {}),
+    }
+    if options.debug_bucket is None:
+        del base["DEBUG_BUCKET"]
+    return [
+        JobSpec(
+            name=job_name(workflow, *options.experiment_labels, l1_id),
+            environment={**base, granule_var: l1_id},
+            granule=l1_id,
+        )
+        for l1_id in options.read_granules()
+    ]
+
+
+def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
+    return click.option(
+        "--lasrc-version",
+        type=click.Choice(LASRC_VERSIONS),
+        default="c",
+        show_default=True,
+        help="LaSRC implementation the workflow runs (sets LASRC_VERSION).",
+    )(func)
+
+
+@click.command()
+@submit_options(sensor="S30")
+@_lasrc_version_option
+def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
+    """Submit Sentinel-2 workflow jobs for the S30 granules in CSV_FILE.
+
+    Products, GIBS and VI outputs are uploaded to --output-bucket. With
+    --debug-bucket, the workflow runs in debug mode instead:
+
+    - no product, GIBS or VI uploads
+    - the whole working directory, intermediates included, is uploaded to
+      s3://<debug bucket>/<HLS granule ID>/
+    """
+    jobs = build_jobs(
+        options,
+        "sentinel",
+        "GRANULE_LIST",
+        lasrc_version,
+        {"GIBS_OUTPUT_BUCKET": options.output_bucket},
+    )
+    submit_jobs(options, "hls-workflows sentinel", jobs)
+
+
+@click.command("landsat-ac")
+@submit_options(sensor="L30")
+@_lasrc_version_option
+def landsat_ac(options: SubmitOptions, lasrc_version: str) -> None:
+    """Submit Landsat AC workflow jobs for the L30 granules in CSV_FILE.
+
+    The HDF and angle outputs are uploaded to --output-bucket. With
+    --debug-bucket, the workflow runs in debug mode instead:
+
+    - no HDF or angle uploads
+    - the whole granule directory, intermediates included, is uploaded to
+      s3://<debug bucket>/<granule>_<timestamp>/
+    """
+    jobs = build_jobs(options, "landsat-ac", "GRANULE", lasrc_version)
+    submit_jobs(options, "hls-workflows landsat-ac", jobs)

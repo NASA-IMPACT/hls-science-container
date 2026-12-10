@@ -24,7 +24,7 @@ def build_jobs(options: SubmitOptions) -> list[JobSpec]:
 
 
 @click.command()
-@submit_options
+@submit_options()
 def fmask(options: SubmitOptions) -> None:
     """Submit Fmask jobs for the --sensor granules in CSV_FILE.
 

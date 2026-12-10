@@ -8,6 +8,7 @@ import pytest
 
 from hls_submit import lasrc
 from hls_submit.common import SubmitOptions, job_name, l1_sensor, read_granules
+from hls_submit.workflows import build_jobs
 
 S2_A = "S2A_MSIL1C_20200101T102431_N0208_R065_T32TQM_20200101T122841"
 S2_B = "S2B_MSIL1C_20200102T102431_N0208_R065_T33UUP_20200102T122841"
@@ -26,6 +27,8 @@ def _options(csv_file: Path, **overrides: Any) -> SubmitOptions:
         "region": "us-west-2",
         "job_queue": None,
         "job_definition": None,
+        "job_queue_name": None,
+        "job_definition_name": None,
         "input_bucket": None,
         "input_prefix": None,
         "requester_pays": False,
@@ -153,3 +156,27 @@ def test_lasrc_jobs_tag_impl(granules_csv: Path) -> None:
     assert [j.name for j in jobs] == [f"lasrc-r1-c-{LC08}", f"lasrc-r1-rust-{LC08}"]
     assert [j.environment["HLS_EXPERIMENT_LASRC_IMPL"] for j in jobs] == ["c", "rust"]
     assert all(j.environment["HLS_EXPERIMENT_RUN"] == "r1" for j in jobs)
+
+
+def test_sentinel_jobs_environment(granules_csv: Path) -> None:
+    options = _options(
+        granules_csv,
+        rows=1,
+        input_bucket="hls-validation-datasets",
+        debug_bucket="hls-validation-datasets",
+    )
+    [job] = build_jobs(options, "sentinel", "GRANULE_LIST", "rust")
+
+    assert job.environment["GRANULE_LIST"] == job.granule
+    assert job.environment["DEBUG_BUCKET"] == "hls-validation-datasets"
+    assert job.environment["INPUT_PREFIX"] == "datasets/belmanip2/inputs/S30/"
+    assert job.environment["LASRC_VERSION"] == "rust"
+    assert job.environment["LASRC_AUX_DIR"] == "/var/lasrc_aux"
+
+
+def test_workflow_jobs_without_debug_bucket_run_production(granules_csv: Path) -> None:
+    options = _options(granules_csv, rows=1)
+    [job] = build_jobs(options, "sentinel", "GRANULE_LIST", "c")
+
+    assert "DEBUG_BUCKET" not in job.environment
+    assert job.environment["OUTPUT_BUCKET"] == "out"
