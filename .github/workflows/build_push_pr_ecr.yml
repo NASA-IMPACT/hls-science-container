@@ -164,11 +164,42 @@ jobs:
         run: scripts/test-container ${{ env.ECR_REPOSITORY }}:local
 
       - name: Push to ECR
-        if: success()
+        id: push
         env:
           TAGS: ${{ steps.meta.outputs.tags }}
         run: |
+          digest=""
           while IFS= read -r tag; do
             docker tag ${{ env.ECR_REPOSITORY }}:local "$tag"
-            docker push "$tag"
+            push_out=$(docker push "$tag")
+            echo "$push_out"
+            digest=$(grep -oE 'digest: sha256:[0-9a-f]{64}' <<< "$push_out" | tail -n1 | cut -d' ' -f2)
           done <<< "$TAGS"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Write image URIs to job summary
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          IMAGE: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Pushed to ECR"
+            echo
+            if [ -n "$DIGEST" ]; then
+              echo "Digest-pinned URI:"
+              echo
+              echo '```'
+              echo "$IMAGE@$DIGEST"
+              echo '```'
+              echo
+            fi
+            echo "Tags:"
+            echo
+            while IFS= read -r tag; do
+              [ -n "$tag" ] || continue
+              echo '```'
+              echo "$tag"
+              echo '```'
+            done <<< "$TAGS"
+          } >> "$GITHUB_STEP_SUMMARY"
