@@ -31,3 +31,8 @@ def run_command(
         if result.stderr:
             logger.info("[stderr]\n%s", result.stderr)
     return result
+
+
+def output_prefix_from_env() -> str | None:
+    """``OUTPUT_PREFIX`` without surrounding slashes, or None if unset or empty."""
+    return os.getenv("OUTPUT_PREFIX", "").strip("/") or None

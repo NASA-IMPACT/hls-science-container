@@ -23,7 +23,7 @@ from hls_workflows.base import (
 )
 from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, upload_once
 from hls_workflows.common.lasrc_version import ac_code
-from hls_workflows.common.utils import run_command
+from hls_workflows.common.utils import output_prefix_from_env, run_command
 from hls_workflows.constants import FMASK_VERSION_STRINGS, LASRC_VERSION
 from hls_workflows.utils import validate_command
 
@@ -84,6 +84,7 @@ class EnvSource(DataSource):
             granule_dir=granule_dir,
             debug_bucket=os.environ.get("DEBUG_BUCKET"),
             replace_existing=os.getenv("REPLACE_EXISTING", "false").lower() == "true",
+            output_prefix=output_prefix_from_env(),
         )
 
         if config.granule_dir.exists() and self.purge_granule_dir:
@@ -205,7 +206,7 @@ class ParseMetadata(Task):
         output_name = f"{date_str}_{granule.path_row}"
 
         # Bucket key: YYYY-MM-DD/PPPRRR
-        bucket_key = f"{date_str}/{granule.path_row}"
+        bucket_key = config.output_prefix or f"{date_str}/{granule.path_row}"
 
         return {
             METADATA: ProcessingMetadata(
@@ -532,7 +533,7 @@ class UploadResults(Task):
         """Handles production upload logic."""
         upload_once(
             s3,
-            config.claim_path(meta.bucket_key),
+            config.claim_path(meta),
             config.job_id,
             lambda: self._upload_scene(s3, config, meta, final_hdf, granule_dir),
             replace_complete=config.replace_existing,
@@ -582,6 +583,8 @@ class UploadResults(Task):
             raise ValueError("Debug bucket must be set for debug upload")
 
         base_key = f"{config.granule}_{timestamp}"
+        if config.output_prefix:
+            base_key = f"{config.output_prefix}/{base_key}"
         logger.info(f"Uploading debug files to s3://{bucket}/{base_key}")
 
         for f in granule_dir.rglob("*"):

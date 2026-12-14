@@ -26,6 +26,9 @@ class EnvConfig:
     cloud_masking_code: str
     debug_bucket: str | None = None
     replace_existing: bool = False
+    #: When set, the parent key of every output, claim and debug upload.
+    #: Default: per-product parents such as ``S30/data/<YYYYDDD>``.
+    output_prefix: str | None = None
 
     @property
     def sentinel_granule(self) -> Sentinel2Granule:
@@ -48,9 +51,8 @@ class EnvConfig:
         vi_bucket_key="s3://${bucket}/S30_VI/data/${year}${day_of_year}/${vi_outputname}${twinkey}"
         """
         parts = [
-            "S30_VI" if "VI" in product else "S30",
-            "data",
-            f"{self.sentinel_granule.acquisition_time.strftime('%Y%j')}",
+            self.output_prefix
+            or self._data_key("S30_VI" if "VI" in product else "S30"),
             HlsGranule.from_sentinel2(product, self.sentinel_granule).to_str(),
         ]
 
@@ -59,6 +61,10 @@ class EnvConfig:
             parts.append("twin")
 
         return "/".join(parts)
+
+    def _data_key(self, collection: str) -> str:
+        doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
+        return f"{collection}/data/{doy}"
 
     def claim_path(self, product: Product) -> S3Path:
         """Upload claim object for one product of this run.
@@ -70,10 +76,13 @@ class EnvConfig:
         name = HlsGranule.from_sentinel2("HLS", self.sentinel_granule).to_str()
         if len(self.granule_ids) > 1:
             name = f"{name}.twin"
-        doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
+        if self.output_prefix:
+            parent = f"{self.output_prefix}/claims"
+        else:
+            doy = self.sentinel_granule.acquisition_time.strftime("%Y%j")
+            parent = f"claims/S30/{doy}"
         # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
-        key = f"claims/S30/{doy}/{name}.{product}.json.claim"
-        return S3Path(self.output_bucket, key)
+        return S3Path(self.output_bucket, f"{parent}/{name}.{product}.json.claim")
 
     @property
     def output_path(self) -> S3Path:
@@ -93,14 +102,13 @@ class EnvConfig:
         -----
         gibs_bucket_key="s3://${gibs_bucket}/S30/data/${year}${day_of_year}"
         """
-        key = "/".join(
-            [
-                "S30",
-                "data",
-                self.sentinel_granule.acquisition_time.strftime("%Y%j"),
-            ]
-        )
-        return S3Path(self.gibs_bucket, key)
+        return S3Path(self.gibs_bucket, self.output_prefix or self._data_key("S30"))
+
+    @property
+    def debug_key(self) -> str:
+        """Key under the debug bucket for this run's working directory."""
+        name = HlsGranule.from_sentinel2("HLS", self.sentinel_granule).to_str()
+        return f"{self.output_prefix}/{name}" if self.output_prefix else name
 
 
 # ----- Asset definitions and factories

@@ -87,3 +87,14 @@ def test_twin_granules_get_suffix() -> None:
     assert config.claim_path("gibs") != single.claim_path("gibs")
     # GIBS path is not granule-specific, so it gets no twin suffix
     assert not config.gibs_path.key.endswith("/twin")
+
+
+def test_output_prefix_is_parent_of_every_key(sentinel_config: EnvConfig) -> None:
+    config = dataclasses.replace(sentinel_config, output_prefix="lasrc/rust")
+    name = sentinel_config.output_path.key.rsplit("/", 1)[-1]
+
+    assert config.output_path.key == f"lasrc/rust/{name}"
+    assert config.vi_path.key.startswith("lasrc/rust/HLS-VI.S30.")
+    assert config.gibs_path.key == "lasrc/rust"
+    assert config.claim_path("hls").key == f"lasrc/rust/claims/{name}.hls.json.claim"
+    assert config.debug_key == f"lasrc/rust/{name}"

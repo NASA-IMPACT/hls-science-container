@@ -34,6 +34,9 @@ class EnvConfig:
         Optional S3 bucket for debug outputs.
     replace_existing : bool
         Re-upload a scene whose upload claim another job completed.
+    output_prefix : str | None
+        When set, the parent key of every output, claim and debug upload.
+        Default: the scene parent ``<YYYY-MM-DD>/<PPPRRR>``.
     """
 
     job_id: str
@@ -46,11 +49,16 @@ class EnvConfig:
     granule_dir: Path
     debug_bucket: str | None = None
     replace_existing: bool = False
+    output_prefix: str | None = None
 
-    def claim_path(self, bucket_key: str) -> S3Path:
-        """Upload claim object for the outputs under ``bucket_key``."""
+    def claim_path(self, meta: ProcessingMetadata) -> S3Path:
+        """Upload claim object for the scene's outputs."""
+        if self.output_prefix:
+            key = f"{self.output_prefix}/claims/{meta.output_name}"
+        else:
+            key = f"claims/{meta.bucket_key}"
         # NB: suffix is `.claim` to avoid any object events for `.json` suffixes
-        return S3Path(self.output_bucket, f"claims/{bucket_key}.json.claim")
+        return S3Path(self.output_bucket, f"{key}.json.claim")
 
     @property
     def landsat_granule(self) -> LandsatGranule:
