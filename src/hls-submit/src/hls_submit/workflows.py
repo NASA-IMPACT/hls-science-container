@@ -19,6 +19,8 @@ def build_jobs(
     granule_var: str,
     lasrc_version: str,
     environment: dict[str, str] | None = None,
+    *,
+    replace_existing: bool = False,
 ) -> list[JobSpec]:
     """One `hls-workflows <workflow>` job per granule.
 
@@ -33,6 +35,8 @@ def build_jobs(
     }
     if options.debug_bucket is None:
         del base["DEBUG_BUCKET"]
+    if replace_existing:
+        base["REPLACE_EXISTING"] = "true"
     return [
         JobSpec(
             name=job_name(workflow, *options.experiment_labels, l1_id),
@@ -53,10 +57,26 @@ def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
     )(func)
 
 
+def _replace_existing_option(func: Callable[..., Any]) -> Callable[..., Any]:
+    return click.option(
+        "--replace-existing",
+        is_flag=True,
+        default=False,
+        help=(
+            "Upload even if another job completed the upload claim (sets "
+            "REPLACE_EXISTING=true). A job still waits for a claim another job "
+            "holds as running."
+        ),
+    )(func)
+
+
 @click.command()
 @submit_options(sensor="S30")
 @_lasrc_version_option
-def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
+@_replace_existing_option
+def sentinel(
+    options: SubmitOptions, lasrc_version: str, replace_existing: bool
+) -> None:
     """Submit Sentinel-2 workflow jobs for the S30 granules in CSV_FILE.
 
     Products, GIBS and VI outputs are uploaded to --output-bucket. With
@@ -72,6 +92,7 @@ def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
         "GRANULE_LIST",
         lasrc_version,
         {"GIBS_OUTPUT_BUCKET": options.output_bucket},
+        replace_existing=replace_existing,
     )
     submit_jobs(options, "hls-workflows sentinel", jobs)
 
@@ -79,7 +100,10 @@ def sentinel(options: SubmitOptions, lasrc_version: str) -> None:
 @click.command("landsat-ac")
 @submit_options(sensor="L30")
 @_lasrc_version_option
-def landsat_ac(options: SubmitOptions, lasrc_version: str) -> None:
+@_replace_existing_option
+def landsat_ac(
+    options: SubmitOptions, lasrc_version: str, replace_existing: bool
+) -> None:
     """Submit Landsat AC workflow jobs for the L30 granules in CSV_FILE.
 
     The HDF and angle outputs are uploaded to --output-bucket. With
@@ -89,5 +113,11 @@ def landsat_ac(options: SubmitOptions, lasrc_version: str) -> None:
     - the whole granule directory, intermediates included, is uploaded to
       s3://<debug bucket>/<granule>_<timestamp>/
     """
-    jobs = build_jobs(options, "landsat-ac", "GRANULE", lasrc_version)
+    jobs = build_jobs(
+        options,
+        "landsat-ac",
+        "GRANULE",
+        lasrc_version,
+        replace_existing=replace_existing,
+    )
     submit_jobs(options, "hls-workflows landsat-ac", jobs)

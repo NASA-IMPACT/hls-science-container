@@ -53,6 +53,9 @@ hls-submit sentinel granules.txt --rows 1 \
 hls-submit landsat-ac granules.txt --rows 1 \
     --debug-bucket hls-validation-datasets --submit
 
+# Upload products again over a completed upload claim
+hls-submit sentinel <(echo S2A_MSIL1C_...) --replace-existing --submit
+
 # Another queue in the stack
 hls-submit sentinel granules.txt \
     --job-queue-name BatchSentinelHistoricJobQueue

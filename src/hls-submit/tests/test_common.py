@@ -180,3 +180,14 @@ def test_workflow_jobs_without_debug_bucket_run_production(granules_csv: Path) -
 
     assert "DEBUG_BUCKET" not in job.environment
     assert job.environment["OUTPUT_BUCKET"] == "out"
+
+
+def test_workflow_jobs_replace_existing(granules_csv: Path) -> None:
+    options = _options(granules_csv, rows=1)
+    [default] = build_jobs(options, "sentinel", "GRANULE_LIST", "c")
+    [replace] = build_jobs(
+        options, "sentinel", "GRANULE_LIST", "c", replace_existing=True
+    )
+
+    assert "REPLACE_EXISTING" not in default.environment
+    assert replace.environment["REPLACE_EXISTING"] == "true"
