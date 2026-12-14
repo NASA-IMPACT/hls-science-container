@@ -191,3 +191,15 @@ def test_workflow_jobs_replace_existing(granules_csv: Path) -> None:
 
     assert "REPLACE_EXISTING" not in default.environment
     assert replace.environment["REPLACE_EXISTING"] == "true"
+
+
+def test_workflow_jobs_output_prefix(granules_csv: Path) -> None:
+    options = _options(granules_csv, rows=1)
+    [default] = build_jobs(options, "sentinel", "GRANULE_LIST", "c")
+    [prefixed] = build_jobs(
+        options, "sentinel", "GRANULE_LIST", "rust", output_prefix="lasrc/rust"
+    )
+
+    assert "OUTPUT_PREFIX" not in default.environment
+    assert prefixed.environment["OUTPUT_PREFIX"] == "lasrc/rust"
+    assert prefixed.name == f"sentinel-rust-{prefixed.granule}"

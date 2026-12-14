@@ -56,6 +56,12 @@ hls-submit landsat-ac granules.txt --rows 1 \
 # Upload products again over a completed upload claim
 hls-submit sentinel <(echo S2A_MSIL1C_...) --replace-existing --submit
 
+# Compare LaSRC versions: each version writes under its own prefix
+for version in c rust; do
+    hls-submit sentinel <(echo S2A_MSIL1C_...) --lasrc-version $version \
+        --output-prefix lasrc/$version --submit
+done
+
 # Another queue in the stack
 hls-submit sentinel granules.txt \
     --job-queue-name BatchSentinelHistoricJobQueue
@@ -84,6 +90,11 @@ to:
   `s3://<debug bucket>/<HLS granule ID>/`
 - `landsat-ac`: the whole granule directory, to
   `s3://<debug bucket>/<granule>_<timestamp>/`
+
+`--output-prefix <prefix>` puts every key of a job under `<prefix>/`:
+products, GIBS and VI outputs, upload claims and debug uploads. Jobs with
+different prefixes never share outputs or claims. Job names include the LaSRC
+version.
 
 Metrics go to `/hls-orchestration/<stack>/log-metrics` unless
 `--metric-log-group` is given; with neither a stack nor a log group, jobs do

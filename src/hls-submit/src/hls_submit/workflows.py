@@ -21,6 +21,7 @@ def build_jobs(
     environment: dict[str, str] | None = None,
     *,
     replace_existing: bool = False,
+    output_prefix: str | None = None,
 ) -> list[JobSpec]:
     """One `hls-workflows <workflow>` job per granule.
 
@@ -37,9 +38,11 @@ def build_jobs(
         del base["DEBUG_BUCKET"]
     if replace_existing:
         base["REPLACE_EXISTING"] = "true"
+    if output_prefix:
+        base["OUTPUT_PREFIX"] = output_prefix
     return [
         JobSpec(
-            name=job_name(workflow, *options.experiment_labels, l1_id),
+            name=job_name(workflow, *options.experiment_labels, lasrc_version, l1_id),
             environment={**base, granule_var: l1_id},
             granule=l1_id,
         )
@@ -54,6 +57,17 @@ def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
         default="c",
         show_default=True,
         help="LaSRC implementation the workflow runs (sets LASRC_VERSION).",
+    )(func)
+
+
+def _output_prefix_option(func: Callable[..., Any]) -> Callable[..., Any]:
+    return click.option(
+        "--output-prefix",
+        default=None,
+        help=(
+            "Parent key of every output, upload claim and debug upload (sets "
+            "OUTPUT_PREFIX). Default: the production key layout."
+        ),
     )(func)
 
 
@@ -74,8 +88,12 @@ def _replace_existing_option(func: Callable[..., Any]) -> Callable[..., Any]:
 @submit_options(sensor="S30")
 @_lasrc_version_option
 @_replace_existing_option
+@_output_prefix_option
 def sentinel(
-    options: SubmitOptions, lasrc_version: str, replace_existing: bool
+    options: SubmitOptions,
+    lasrc_version: str,
+    replace_existing: bool,
+    output_prefix: str | None,
 ) -> None:
     """Submit Sentinel-2 workflow jobs for the S30 granules in CSV_FILE.
 
@@ -93,6 +111,7 @@ def sentinel(
         lasrc_version,
         {"GIBS_OUTPUT_BUCKET": options.output_bucket},
         replace_existing=replace_existing,
+        output_prefix=output_prefix,
     )
     submit_jobs(options, "hls-workflows sentinel", jobs)
 
@@ -101,8 +120,12 @@ def sentinel(
 @submit_options(sensor="L30")
 @_lasrc_version_option
 @_replace_existing_option
+@_output_prefix_option
 def landsat_ac(
-    options: SubmitOptions, lasrc_version: str, replace_existing: bool
+    options: SubmitOptions,
+    lasrc_version: str,
+    replace_existing: bool,
+    output_prefix: str | None,
 ) -> None:
     """Submit Landsat AC workflow jobs for the L30 granules in CSV_FILE.
 
@@ -119,5 +142,6 @@ def landsat_ac(
         "GRANULE",
         lasrc_version,
         replace_existing=replace_existing,
+        output_prefix=output_prefix,
     )
     submit_jobs(options, "hls-workflows landsat-ac", jobs)

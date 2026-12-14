@@ -321,7 +321,7 @@ def test_sentinel_submit_debug_mode(
         "submit_job",
         {"jobName": "x", "jobId": "job-1"},
         {
-            "jobName": f"sentinel-{granule}",
+            "jobName": f"sentinel-rust-{granule}",
             "jobQueue": stack["sentinel_queue"],
             "jobDefinition": stack["sentinel_job_definition"],
             "containerOverrides": {
@@ -376,7 +376,7 @@ def test_landsat_ac_dry_run_looks_up_stack(
     assert "job-queue/BatchLandsatAcJobQueue" in result.output
     assert "job-definition/LandsatTaskBatchJob" in result.output
     assert (
-        "would submit landsat-ac-LC08_L1TP_044032_20250111_20250111_02_RT "
+        "would submit landsat-ac-c-LC08_L1TP_044032_20250111_20250111_02_RT "
         "(GRANULE=LC08_L1TP_044032_20250111_20250111_02_RT)" in result.output
     )
 
