@@ -171,6 +171,7 @@ def test_sentinel_jobs_environment(granules_csv: Path) -> None:
     assert job.environment["DEBUG_BUCKET"] == "hls-validation-datasets"
     assert job.environment["INPUT_PREFIX"] == "datasets/belmanip2/inputs/S30/"
     assert job.environment["LASRC_VERSION"] == "rust"
+    assert job.environment["HLS_EXPERIMENT_LASRC_VERSION"] == "rust"
     assert job.environment["LASRC_AUX_DIR"] == "/var/lasrc_aux"
 
 

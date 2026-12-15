@@ -7,7 +7,14 @@ from typing import Any
 
 import click
 
-from .common import JobSpec, SubmitOptions, job_name, submit_jobs, submit_options
+from .common import (
+    EXPERIMENT_PREFIX,
+    JobSpec,
+    SubmitOptions,
+    job_name,
+    submit_jobs,
+    submit_options,
+)
 
 DEFAULT_S30_INPUT_PREFIX = "datasets/belmanip2/inputs/S30/"
 LASRC_VERSIONS = ("c", "rust")
@@ -32,6 +39,7 @@ def build_jobs(
         **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
         "LASRC_AUX_DIR": "/var/lasrc_aux",
         "LASRC_VERSION": lasrc_version,
+        f"{EXPERIMENT_PREFIX}LASRC_VERSION": lasrc_version,
         **(environment or {}),
     }
     if options.debug_bucket is None:
@@ -56,7 +64,10 @@ def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
         type=click.Choice(LASRC_VERSIONS),
         default="c",
         show_default=True,
-        help="LaSRC implementation the workflow runs (sets LASRC_VERSION).",
+        help=(
+            "LaSRC implementation the workflow runs (sets LASRC_VERSION). Each "
+            f"job is tagged {EXPERIMENT_PREFIX}LASRC_VERSION=<version>."
+        ),
     )(func)
 
 

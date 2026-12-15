@@ -79,7 +79,8 @@ granules are cleaned up.
 `--experiment KEY=VALUE` (repeatable) sets `HLS_EXPERIMENT_<KEY>=VALUE`, which
 the workflows record as a CloudWatch metrics dimension; the values are also
 added to job names. `lasrc` additionally tags each job with
-`HLS_EXPERIMENT_LASRC_IMPL=<c|rust>`.
+`HLS_EXPERIMENT_LASRC_IMPL=<c|rust>`, and `sentinel` and `landsat-ac` with
+`HLS_EXPERIMENT_LASRC_VERSION=<c|rust>`.
 
 `sentinel` and `landsat-ac` upload their products to `--output-bucket`
 (Sentinel GIBS and VI outputs included). With `--debug-bucket`, the workflow
