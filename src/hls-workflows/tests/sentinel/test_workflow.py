@@ -228,4 +228,5 @@ def test_metrics_prop_lasrc_version(two_granules: None) -> None:
 
     assert pipeline.metrics is not None
     assert pipeline.metrics.pipeline_props["lasrc_version"] == "rust"
+    assert pipeline.metrics.pipeline_props["input_granule_id"] == ",".join(GRANULE_IDS)
     assert "lasrc_version" not in pipeline.metrics.pipeline_dims
