@@ -454,7 +454,7 @@ class CreateManifest(Task):
     Creates the main product manifest.
     """
 
-    requires = (CONFIG, OUTPUT_BASE_NAME, CMR_XML)
+    requires = (CONFIG, OUTPUT_BASE_NAME, COGS_CREATED, THUMBNAIL_FILE, CMR_XML)
     provides = (SR_MANIFEST_FILE,)
 
     def __post_init__(self) -> None:
