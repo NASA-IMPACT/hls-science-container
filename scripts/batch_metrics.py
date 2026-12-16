@@ -10,6 +10,7 @@ Commands:
 from __future__ import annotations
 
 import datetime
+import json
 import time
 from typing import TYPE_CHECKING
 
@@ -23,8 +24,8 @@ import pandas as pd
 if TYPE_CHECKING:
     from mypy_boto3_logs import CloudWatchLogsClient
 
-# A single CloudWatch Logs Insights result row: field name -> stringified value.
-Record = dict[str, str]
+# One metric record: the fields of an EMF log event, plus "timestamp".
+Record = dict[str, object]
 
 METRICS = ["runtime_seconds", "peak_memory_mb", "avg_cpu_percent"]
 METRIC_LABELS = {
@@ -35,11 +36,11 @@ METRIC_LABELS = {
 
 
 def _build_query(dimension: str | None = None) -> str:
-    dim_field = f", {dimension}" if dimension else ""
+    # Select the raw message so every dimension and property becomes a column,
+    # including experiment fields whose names are not known in advance.
     dim_filter = f"| filter ispresent({dimension})\n" if dimension else ""
     return f"""
-        fields @timestamp, task_name, input_granule_id{dim_field}, workflow,
-               runtime_seconds, peak_memory_mb, avg_cpu_percent
+        fields @timestamp, @message
         {dim_filter}| filter ispresent(task_name)
         | limit 10000
     """
@@ -77,12 +78,10 @@ def _run_query(
 
     records: list[Record] = []
     for row in result["results"]:
-        record: Record = {}
-        for r in row:
-            if r["field"] == "@timestamp":
-                record["timestamp"] = r["value"]
-            elif not r["field"].startswith("@"):
-                record[r["field"]] = r["value"]
+        fields = {r["field"]: r["value"] for r in row}
+        record: Record = json.loads(fields["@message"])
+        record.pop("_aws", None)
+        record["timestamp"] = fields["@timestamp"]
         records.append(record)
 
     return records
@@ -352,7 +351,7 @@ def cli() -> None:
 @click.option(
     "--dimension",
     default=None,
-    help="Optional experiment dimension to filter on and include (e.g. lasrc_version)",
+    help="Keep only records with this experiment field (e.g. lasrc_version)",
 )
 def fetch(
     output: str,
