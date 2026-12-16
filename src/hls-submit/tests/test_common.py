@@ -158,6 +158,24 @@ def test_lasrc_jobs_tag_impl(granules_csv: Path) -> None:
     assert all(j.environment["HLS_EXPERIMENT_RUN"] == "r1" for j in jobs)
 
 
+def test_read_granules_twins(granules_csv: Path) -> None:
+    twin = f"{S2_B},S2B_MSIL1C_20200102T102431_N0208_R065_T33UUP_20200102T130000"
+
+    assert read_granules(granules_csv, "S30", column="L1_ID", twins=True) == [
+        S2_A,
+        twin,
+    ]
+
+
+def test_sentinel_twin_job(granules_csv: Path) -> None:
+    options = _options(granules_csv, row_offset=2)
+    [job] = build_jobs(options, "sentinel", "GRANULE_LIST", "c", twins=True)
+
+    assert job.environment["GRANULE_LIST"].split(",")[0] == S2_B
+    assert len(job.environment["GRANULE_LIST"].split(",")) == 2
+    assert job.name == f"sentinel-c-{S2_B}-twin"
+
+
 def test_sentinel_jobs_environment(granules_csv: Path) -> None:
     options = _options(
         granules_csv,

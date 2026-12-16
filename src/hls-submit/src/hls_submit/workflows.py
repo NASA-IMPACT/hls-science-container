@@ -29,11 +29,15 @@ def build_jobs(
     *,
     replace_existing: bool = False,
     output_prefix: str | None = None,
+    twins: bool = False,
 ) -> list[JobSpec]:
     """One `hls-workflows <workflow>` job per granule.
 
     Jobs run in debug mode only when --debug-bucket is given, since the
     workflows switch on DEBUG_BUCKET being set.
+
+    With ``twins``, a twin row gives one job with both granules in
+    ``granule_var`` ("A,B"). Its job name uses the first granule plus "twin".
     """
     base = {
         **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
@@ -48,14 +52,24 @@ def build_jobs(
         base["REPLACE_EXISTING"] = "true"
     if output_prefix:
         base["OUTPUT_PREFIX"] = output_prefix
-    return [
-        JobSpec(
-            name=job_name(workflow, *options.experiment_labels, lasrc_version, l1_id),
-            environment={**base, granule_var: l1_id},
-            granule=l1_id,
+    jobs = []
+    for granules in options.read_granules(twins=twins):
+        first, *rest = granules.split(",")
+        name = job_name(
+            workflow,
+            *options.experiment_labels,
+            lasrc_version,
+            first,
+            "twin" if rest else None,
         )
-        for l1_id in options.read_granules()
-    ]
+        jobs.append(
+            JobSpec(
+                name=name,
+                environment={**base, granule_var: granules},
+                granule=granules,
+            )
+        )
+    return jobs
 
 
 def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
@@ -123,6 +137,7 @@ def sentinel(
         {"GIBS_OUTPUT_BUCKET": options.output_bucket},
         replace_existing=replace_existing,
         output_prefix=output_prefix,
+        twins=True,
     )
     submit_jobs(options, "hls-workflows sentinel", jobs)
 

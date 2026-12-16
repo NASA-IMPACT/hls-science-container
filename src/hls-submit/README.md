@@ -73,8 +73,11 @@ hls-submit terminate --sensor S30 --terminate
 
 `--sensor` filters rows by the L1 ID (`LC08`/`LC09` for L30, `S2A`-`S2D` for
 S30), so a CSV mixing both sensors works. `sentinel` (S30) and `landsat-ac`
-(L30) have a fixed sensor and no `--sensor` option. `.SAFE` suffixes and `A+B` twin
-granules are cleaned up.
+(L30) have a fixed sensor and no `--sensor` option. `.SAFE` suffixes are removed.
+
+A twin row (`A+B`) gives one `sentinel` job that processes both granules
+(`GRANULE_LIST=A,B`). Its job name ends in `-twin`. The other commands use only
+the first granule of a twin row.
 
 `--experiment KEY=VALUE` (repeatable) sets `HLS_EXPERIMENT_<KEY>=VALUE`, which
 the workflows record as a CloudWatch metrics dimension; the values are also

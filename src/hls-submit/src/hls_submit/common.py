@@ -73,12 +73,17 @@ _L1_ID_SENSORS = (
 )
 
 
-def clean_l1_id(raw: str) -> str:
-    """Normalize an L1 ID cell to the GRANULE value the workflows expect.
+def split_l1_ids(raw: str) -> list[str]:
+    """Split an L1 ID cell into its normalized L1 IDs.
 
-    Twin Sentinel-2 granules are listed as "A+B"; only the first is used.
+    Twin Sentinel-2 granules are listed as "A+B" and give two IDs.
     """
-    return raw.split("+")[0].strip().removesuffix(".SAFE")
+    return [part.strip().removesuffix(".SAFE") for part in raw.split("+")]
+
+
+def clean_l1_id(raw: str) -> str:
+    """Return the first L1 ID of an L1 ID cell."""
+    return split_l1_ids(raw)[0]
 
 
 def l1_sensor(l1_id: str) -> str | None:
@@ -125,20 +130,30 @@ def read_granules(
     column: str | None = None,
     row_offset: int = 0,
     rows: int | None = None,
+    twins: bool = False,
 ) -> list[str]:
-    """Read the L1 granule IDs for ``sensor`` from a CSV."""
-    l1_ids = [clean_l1_id(v) for v in _l1_values(csv_file, column)][row_offset:]
+    """Read the L1 granule IDs for ``sensor`` from a CSV.
+
+    Parameters
+    ----------
+    twins
+        How to read a twin cell ("A+B"):
+
+        - False: keep only the first ID.
+        - True: keep both IDs, joined as "A,B".
+    """
+    cells = [split_l1_ids(v) for v in _l1_values(csv_file, column)][row_offset:]
 
     selected = []
-    for l1_id in l1_ids:
-        found = l1_sensor(l1_id)
+    for l1_ids in cells:
+        found = l1_sensor(l1_ids[0])
         if found is None:
             raise click.ClickException(
-                f"{l1_id!r} in {csv_file} is not a Landsat or Sentinel-2 L1 granule "
-                "ID. Is --granule-column the L1 input, not the HLS output?"
+                f"{l1_ids[0]!r} in {csv_file} is not a Landsat or Sentinel-2 L1 "
+                "granule ID. Is --granule-column the L1 input, not the HLS output?"
             )
         if found == sensor:
-            selected.append(l1_id)
+            selected.append(",".join(l1_ids) if twins else l1_ids[0])
     return selected if rows is None else selected[:rows]
 
 
@@ -229,9 +244,14 @@ class SubmitOptions:
         """Experiment values, in the order given, for use in job names."""
         return list(self.experiments.values())
 
-    def read_granules(self) -> list[str]:
+    def read_granules(self, twins: bool = False) -> list[str]:
         return read_granules(
-            self.csv_file, self.sensor, self.granule_column, self.row_offset, self.rows
+            self.csv_file,
+            self.sensor,
+            self.granule_column,
+            self.row_offset,
+            self.rows,
+            twins=twins,
         )
 
     def base_environment(self, default_s30_input_prefix: str = "") -> dict[str, str]:
