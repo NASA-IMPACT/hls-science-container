@@ -76,7 +76,7 @@ hls-workflows = { path = "./src/hls-workflows", editable = true, extras = ["dev"
 # Operator tooling for submitting experiment jobs; not installed in the image.
 hls-submit = { path = "./src/hls-submit", editable = true, extras = ["dev"] }
 hls-metadata-validation = { path = "./src/hls-metadata-validation", editable = true, extras = ["dev"] }
-# Type stubs for boto3 clients (e.g. CloudWatchLogsClient in scripts/plot_metrics.py)
+# Type stubs for boto3 clients (e.g. CloudWatchLogsClient in scripts/batch_metrics.py)
 boto3-stubs = { version = ">=1", extras = ["logs"] }
 
 [feature.benchmark.pypi-dependencies]
