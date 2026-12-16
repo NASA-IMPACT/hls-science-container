@@ -9,7 +9,14 @@ from mypy_boto3_s3 import S3Client
 from hls_workflows.granules import Sentinel2Granule
 from hls_workflows.sentinel.assets import RENAMED_HDF
 from hls_workflows.sentinel.mapped_tasks import RunFmaskV5
-from hls_workflows.sentinel.tasks import EnvSource, UploadAll
+from hls_workflows.sentinel.tasks import (
+    ConvertToCogs,
+    CreateManifest,
+    CreateMetadata,
+    CreateThumbnail,
+    EnvSource,
+    UploadAll,
+)
 from hls_workflows.sentinel.workflow import construct_pipeline
 
 # Test Constants
@@ -112,6 +119,12 @@ def test_sentinel_pipeline_ordering(
         assert max(mapped_tasks[granule_ids[0]]) < min(mapped_tasks[granule_ids[1]])
     else:
         assert min(mapped_tasks[granule_ids[0]]) > max(mapped_tasks[granule_ids[1]])
+
+    # --- Manifest lists the files in the working dir, so it must run last
+    order = [type(node) for node in pipeline.execution_order]
+    manifest_idx = order.index(CreateManifest)
+    for producer in (CreateThumbnail, CreateMetadata, ConvertToCogs):
+        assert order.index(producer) < manifest_idx
 
 
 @pytest.mark.parametrize("granule_ids", [[GRANULE_ID_1], GRANULE_IDS])
