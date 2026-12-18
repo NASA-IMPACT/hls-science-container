@@ -1,11 +1,12 @@
 version: 7
 platforms:
-- name: linux-64
+- name: linux-64-archspec-x86-64-v3
+  subdir: linux-64
   virtual-packages:
+  - __archspec=0=x86_64_v3
   - __unix=0=0
   - __linux=4.18
   - __glibc=2.28
-  - __archspec=0=x86_64
 - name: osx-arm64
   virtual-packages:
   - __unix=0=0
@@ -16,10 +17,11 @@ environments:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
     - url: s3://hls-conda-channels/stable/
+    - url: s3://hls-conda-channels/dev/
     indexes:
     - https://pypi.org/simple
     packages:
-      linux-64:
+      linux-64-archspec-x86-64-v3:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aom-3.9.1-hac33072_0.conda
@@ -231,6 +233,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zlib-ng-2.3.3-hce19668_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/_x86_64-microarch-level-3-6_level3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/affine-2.4.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/anyio-4.16.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/attrs-26.1.0-pyhcf101f3_0.conda
@@ -313,10 +316,10 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/utm-0.9.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
+      - conda: s3://hls-conda-channels/dev/linux-64/lasrc-rs-0.1.2+g07d65517e-hb0f4dca_0.conda
       - conda: s3://hls-conda-channels/stable/linux-64/espa-product-formatter-3.5.0-hb0f4dca_1.conda
       - conda: s3://hls-conda-channels/stable/linux-64/espa-surface-reflectance-v3.5.1.0-hb0f4dca_1.conda
       - conda: s3://hls-conda-channels/stable/linux-64/hls-libs-v3.5.1.3-hb0f4dca_0.conda
-      - conda: s3://hls-conda-channels/stable/linux-64/lasrc-rs-0.1.2-hb0f4dca_0.conda
       - conda_source: fmask[078768b5] @ git+https://github.com/nasa-impact/fmask-v5?tag=v5.0.1.post3#9aacc7eec3d9733c706f169a0de3979fd640a37d
       - pypi: ./src/hls-metadata-validation
       - pypi: ./src/hls-utilities
@@ -673,10 +676,11 @@ environments:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
     - url: s3://hls-conda-channels/stable/
+    - url: s3://hls-conda-channels/dev/
     indexes:
     - https://pypi.org/simple
     packages:
-      linux-64:
+      linux-64-archspec-x86-64-v3:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-8_kmp_llvm.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ast-serialize-0.13.1-py311hf77984d_0.conda
@@ -943,6 +947,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zlib-ng-2.3.3-hce19668_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/_x86_64-microarch-level-3-6_level3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/affine-2.4.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/annotated-types-0.8.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/anyio-4.16.0-pyh5ded981_1.conda
@@ -1055,10 +1060,10 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/wheel-0.48.0-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
+      - conda: s3://hls-conda-channels/dev/linux-64/lasrc-rs-0.1.2+g07d65517e-hb0f4dca_0.conda
       - conda: s3://hls-conda-channels/stable/linux-64/espa-product-formatter-3.5.0-hb0f4dca_1.conda
       - conda: s3://hls-conda-channels/stable/linux-64/espa-surface-reflectance-v3.5.1.0-hb0f4dca_1.conda
       - conda: s3://hls-conda-channels/stable/linux-64/hls-libs-v3.5.1.3-hb0f4dca_0.conda
-      - conda: s3://hls-conda-channels/stable/linux-64/lasrc-rs-0.1.2-hb0f4dca_0.conda
       - conda_source: fmask[078768b5] @ git+https://github.com/nasa-impact/fmask-v5?tag=v5.0.1.post3#9aacc7eec3d9733c706f169a0de3979fd640a37d
       - pypi: ./src/hls-metadata-validation
       - pypi: ./src/hls-submit
@@ -1468,10 +1473,11 @@ environments:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
     - url: s3://hls-conda-channels/stable/
+    - url: s3://hls-conda-channels/dev/
     indexes:
     - https://pypi.org/simple
     packages:
-      linux-64:
+      linux-64-archspec-x86-64-v3:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/alsa-lib-1.2.16.1-h7cc23a3_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/aom-3.9.1-hac33072_0.conda
@@ -1683,6 +1689,7 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zlib-ng-2.3.3-hce19668_1.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/_python_abi3_support-1.0-hd8ed1ab_3.conda
+      - conda: https://conda.anaconda.org/conda-forge/noarch/_x86_64-microarch-level-3-6_level3.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/affine-2.4.0-pyhd8ed1ab_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/anyio-4.16.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/attrs-26.1.0-pyhcf101f3_0.conda
@@ -1765,10 +1772,10 @@ environments:
       - conda: https://conda.anaconda.org/conda-forge/noarch/utm-0.9.0-pyh5ded981_1.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/xyzservices-2026.9.1-pyhd8ed1ab_0.conda
       - conda: https://conda.anaconda.org/conda-forge/noarch/zipp-4.1.2-pyh5ded981_0.conda
+      - conda: s3://hls-conda-channels/dev/linux-64/lasrc-rs-0.1.2+g07d65517e-hb0f4dca_0.conda
       - conda: s3://hls-conda-channels/stable/linux-64/espa-product-formatter-3.5.0-hb0f4dca_1.conda
       - conda: s3://hls-conda-channels/stable/linux-64/espa-surface-reflectance-v3.5.1.0-hb0f4dca_1.conda
       - conda: s3://hls-conda-channels/stable/linux-64/hls-libs-v3.5.1.3-hb0f4dca_0.conda
-      - conda: s3://hls-conda-channels/stable/linux-64/lasrc-rs-0.1.2-hb0f4dca_0.conda
       - conda_source: fmask[078768b5] @ git+https://github.com/nasa-impact/fmask-v5?tag=v5.0.1.post3#9aacc7eec3d9733c706f169a0de3979fd640a37d
       - pypi: ./src/hls-metadata-validation
       - pypi: ./src/hls-utilities
@@ -2080,10 +2087,11 @@ environments:
     channels:
     - url: https://conda.anaconda.org/conda-forge/
     - url: s3://hls-conda-channels/stable/
+    - url: s3://hls-conda-channels/dev/
     indexes:
     - https://pypi.org/simple
     packages:
-      linux-64:
+      linux-64-archspec-x86-64-v3:
       - conda: https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/ast-serialize-0.13.1-py311hf77984d_0.conda
       - conda: https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda
@@ -7655,6 +7663,18 @@ packages:
   run_exports: {}
   size: 8144
   timestamp: 1784221492234
+- conda: https://conda.anaconda.org/conda-forge/noarch/_x86_64-microarch-level-3-6_level3.conda
+  build_number: 6
+  sha256: 5957019b5264ebc604a3c9efb6afb2acfaa96034bb8c052720c832863e539bd0
+  md5: 368125697d41ec15536ba8195334b25f
+  depends:
+  - __archspec 1.*[build="^(alderlake|arrowlake|arrowlake_s|broadwell|excavator|haswell|mic_knl|skylake|x86_64_v3|zen|zen2|zen3|cannonlake|cascadelake|icelake|sapphirerapids|skylake_avx512|x86_64_v4|zen4|zen5|zen6)$"]
+  license: BSD-3-Clause
+  license_family: BSD
+  purls: []
+  run_exports: {}
+  size: 9487
+  timestamp: 1797014090333
 - conda: https://conda.anaconda.org/conda-forge/noarch/affine-2.4.0-pyhd8ed1ab_1.conda
   sha256: 0deeaf0c001d5543719db9b2686bc1920c86c7e142f9bec74f35e1ce611b1fc2
   md5: 8c4061f499edec6b8ac7000f6d586829
@@ -13352,6 +13372,26 @@ packages:
     - zstd >=1.5.7,<1.6.0a0
   size: 433687
   timestamp: 1786599629846
+- conda: s3://hls-conda-channels/dev/linux-64/lasrc-rs-0.1.2+g07d65517e-hb0f4dca_0.conda
+  subdir: linux-64
+  sha256: 39afb0723475ebb02d4bef1303e8fa1f251bca00c2eb14488c5362df985d577a
+  md5: f4ada5cacfa54cfadc81f4c750271637
+  depends:
+  - python 3.13.*
+  - numpy >=1.24
+  - rasterio >=1.3
+  - h5py >=3.8
+  - pyhdf >=0.10,<0.11.7
+  - lxml >=4.9
+  - click >=8.1
+  - _x86_64-microarch-level >=3
+  - python_abi 3.13.* *_cp313
+  constrains:
+  - __glibc >=2.17
+  license: Unlicense
+  size: 440642
+  timestamp: 1797610949735
+  indexed_timestamp: 1797610984014
 - conda: s3://hls-conda-channels/stable/linux-64/espa-product-formatter-3.5.0-hb0f4dca_1.conda
   subdir: linux-64
   sha256: 769f76d7ecd0c479bcf1124ac868462fb7c3ebe6453d0a4537a07eb24adfd6e5
@@ -13402,25 +13442,6 @@ packages:
   size: 456003
   timestamp: 1794521678446
   indexed_timestamp: 1794521686849
-- conda: s3://hls-conda-channels/stable/linux-64/lasrc-rs-0.1.2-hb0f4dca_0.conda
-  subdir: linux-64
-  sha256: 322c434ffc6dc3693556194c15c6df7478ac1acaef5c1698b32449a64aacc9bf
-  md5: 02a4cf1cfa6adcbdde47fbc30aadfa0f
-  depends:
-  - python 3.13.*
-  - numpy >=1.24
-  - rasterio >=1.3
-  - h5py >=3.8
-  - pyhdf >=0.10,<0.11.7
-  - lxml >=4.9
-  - click >=8.1
-  - python_abi 3.13.* *_cp313
-  constrains:
-  - __glibc >=2.17
-  license: Unlicense
-  size: 500547
-  timestamp: 1796157995678
-  indexed_timestamp: 1796158025967
 - conda_source: fmask[078768b5] @ git+https://github.com/nasa-impact/fmask-v5?tag=v5.0.1.post3#9aacc7eec3d9733c706f169a0de3979fd640a37d
   version: 5.0.1.post3
   build: pyh4616a5c_0

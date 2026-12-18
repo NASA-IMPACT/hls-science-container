@@ -1,8 +1,10 @@
 [workspace]
 name = "hls-science-container"
 version = "0.1.0"
-platforms = ["linux-64", "osx-arm64"]
-channels = ["conda-forge", "s3://hls-conda-channels/stable"]
+# lasrc-rs for linux-64 needs an x86-64-v3 CPU (AVX2 and FMA). Pixi solves with the virtual
+# packages that the workspace declares. The linux-64 entry must declare the CPU level.
+platforms = [{ platform = "linux-64", archspec = "x86_64_v3" }, "osx-arm64"]
+channels = ["conda-forge", "s3://hls-conda-channels/stable", "s3://hls-conda-channels/dev"]
 preview = ["pixi-build"]
 conda-pypi-map = { conda-forge = { mapping-mode = "replace" } }
 
@@ -28,7 +30,7 @@ unzip = "*"
 python-dateutil = ">=2.8,<3"
 fmask = { git = "https://github.com/NASA-IMPACT/fmask-v5", tag = "v5.0.1.post3" }
 # lasrc-rs
-lasrc-rs = "==0.1.2"
+lasrc-rs = "==0.1.2+g07d65517e"
 
 [target.linux-64.dependencies]
 # C packages can only be compiled on Linux x86_64
