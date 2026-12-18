@@ -1,0 +1,20 @@
+"""Collection 2 output encoding constants used by LaSRC.
+
+Constants follow ``output.h`` in espa-surface-reflectance v3.5.1.0.
+"""
+
+SCALE_FACTOR_REFL = 0.0000275
+OFFSET_REFL = -0.2
+SCALE_FACTOR_TH = 0.00341802
+OFFSET_TH = 149.0
+SCALE_FACTOR_AERO = 0.001
+SR_FILL_VALUE = 0
+BT_FILL_VALUE = 0
+AERO_FILL_VALUE = -9999
+
+MIN_VALID_REFL = -0.2
+MAX_VALID_REFL = 1.6
+MIN_VALID_TH = 150.0
+MAX_VALID_TH = 350.0
+MIN_VALID_AERO = 0.0
+MAX_VALID_AERO = 5.0

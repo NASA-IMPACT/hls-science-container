@@ -36,7 +36,7 @@ class Sensor:
 
     job_queue: str
     job_definition: str
-    input_bucket: str
+    input_bucket: str | None = None
 
 
 SENSORS: dict[str, Sensor] = {
@@ -48,7 +48,6 @@ SENSORS: dict[str, Sensor] = {
     "S30": Sensor(
         job_queue="BatchSentinelJobQueue",
         job_definition="SentinelTaskBatchJob",
-        input_bucket="hls-science-container-testing",
     ),
 }
 
@@ -73,12 +72,17 @@ _L1_ID_SENSORS = (
 )
 
 
-def clean_l1_id(raw: str) -> str:
-    """Normalize an L1 ID cell to the GRANULE value the workflows expect.
+def split_l1_ids(raw: str) -> list[str]:
+    """Split an L1 ID cell into its normalized L1 IDs.
 
-    Twin Sentinel-2 granules are listed as "A+B"; only the first is used.
+    Twin Sentinel-2 granules are listed as "A+B" and give two IDs.
     """
-    return raw.split("+")[0].strip().removesuffix(".SAFE")
+    return [part.strip().removesuffix(".SAFE") for part in raw.split("+")]
+
+
+def clean_l1_id(raw: str) -> str:
+    """Return the first L1 ID of an L1 ID cell."""
+    return split_l1_ids(raw)[0]
 
 
 def l1_sensor(l1_id: str) -> str | None:
@@ -125,20 +129,30 @@ def read_granules(
     column: str | None = None,
     row_offset: int = 0,
     rows: int | None = None,
+    twins: bool = False,
 ) -> list[str]:
-    """Read the L1 granule IDs for ``sensor`` from a CSV."""
-    l1_ids = [clean_l1_id(v) for v in _l1_values(csv_file, column)][row_offset:]
+    """Read the L1 granule IDs for ``sensor`` from a CSV.
+
+    Parameters
+    ----------
+    twins
+        How to read a twin cell ("A+B"):
+
+        - False: keep only the first ID.
+        - True: keep both IDs, joined as "A,B".
+    """
+    cells = [split_l1_ids(v) for v in _l1_values(csv_file, column)][row_offset:]
 
     selected = []
-    for l1_id in l1_ids:
-        found = l1_sensor(l1_id)
+    for l1_ids in cells:
+        found = l1_sensor(l1_ids[0])
         if found is None:
             raise click.ClickException(
-                f"{l1_id!r} in {csv_file} is not a Landsat or Sentinel-2 L1 granule "
-                "ID. Is --granule-column the L1 input, not the HLS output?"
+                f"{l1_ids[0]!r} in {csv_file} is not a Landsat or Sentinel-2 L1 "
+                "granule ID. Is --granule-column the L1 input, not the HLS output?"
             )
         if found == sensor:
-            selected.append(l1_id)
+            selected.append(",".join(l1_ids) if twins else l1_ids[0])
     return selected if rows is None else selected[:rows]
 
 
@@ -161,6 +175,18 @@ def _parse_experiments(
 
 
 # ----- Shared CLI options
+def _per_sensor(attr: str) -> str:
+    return ", ".join(f"{k}: {getattr(v, attr)}" for k, v in SENSORS.items())
+
+
+job_queue_name_option = click.option(
+    "--job-queue-name",
+    default=None,
+    help=(
+        "Job queue to look up in --stack-name, by CDK construct name (its "
+        f"logical ID without the hash). Default per --sensor ({_per_sensor('job_queue')})."
+    ),
+)
 stack_name_option = click.option(
     "--stack-name",
     envvar="HLS_STACK_NAME",
@@ -189,6 +215,8 @@ class SubmitOptions:
     region: str
     job_queue: str | None
     job_definition: str | None
+    job_queue_name: str | None
+    job_definition_name: str | None
     input_bucket: str | None
     input_prefix: str | None
     requester_pays: bool
@@ -215,16 +243,29 @@ class SubmitOptions:
         """Experiment values, in the order given, for use in job names."""
         return list(self.experiments.values())
 
-    def read_granules(self) -> list[str]:
+    def read_granules(self, twins: bool = False) -> list[str]:
         return read_granules(
-            self.csv_file, self.sensor, self.granule_column, self.row_offset, self.rows
+            self.csv_file,
+            self.sensor,
+            self.granule_column,
+            self.row_offset,
+            self.rows,
+            twins=twins,
         )
 
-    def base_environment(self, default_s30_input_prefix: str = "") -> dict[str, str]:
+    @property
+    def input_bucket_name(self) -> str:
+        """--input-bucket, or the sensor's default bucket."""
+        bucket = self.input_bucket or self.sensor_config.input_bucket
+        if bucket is None:
+            raise click.UsageError(f"--input-bucket is required for {self.sensor}.")
+        return bucket
+
+    def base_environment(self) -> dict[str, str]:
         """Container environment common to every job of a submission."""
         env = {
             "AWS_DEFAULT_REGION": self.region,
-            "INPUT_BUCKET": self.input_bucket or self.sensor_config.input_bucket,
+            "INPUT_BUCKET": self.input_bucket_name,
             "OUTPUT_BUCKET": self.output_bucket,
             "DEBUG_BUCKET": self.debug_bucket or self.output_bucket,
             # Required by the Sentinel environment config, unused by experiments.
@@ -237,11 +278,8 @@ class SubmitOptions:
         }
         if self.metric_log_group_name:
             env["METRIC_LOG_GROUP_NAME"] = self.metric_log_group_name
-        input_prefix = self.input_prefix
-        if input_prefix is None and self.sensor == "S30":
-            input_prefix = default_s30_input_prefix
-        if input_prefix:
-            env["INPUT_PREFIX"] = input_prefix
+        if self.input_prefix:
+            env["INPUT_PREFIX"] = self.input_prefix
         if self.requester_pays:
             env["INPUT_REQUESTER_PAYS"] = "true"
         for key, value in self.experiments.items():
@@ -263,10 +301,14 @@ class SubmitOptions:
 
             cfn = cloudformation_client(self.region)
             queue = self.job_queue or find_job_queue(
-                cfn, self.stack_name, self.sensor_config.job_queue
+                cfn,
+                self.stack_name,
+                self.job_queue_name or self.sensor_config.job_queue,
             )
             definition = self.job_definition or find_job_definition(
-                cfn, self.stack_name, self.sensor_config.job_definition
+                cfn,
+                self.stack_name,
+                self.job_definition_name or self.sensor_config.job_definition,
             )
         except ResourceLookupError as err:
             raise click.ClickException(str(err)) from err
@@ -274,6 +316,13 @@ class SubmitOptions:
 
 
 _SUBMIT_OPTION_NAMES = [f.name for f in fields(SubmitOptions)]
+
+_SENSOR_OPTION = click.option(
+    "--sensor",
+    type=click.Choice(list(SENSORS)),
+    required=True,
+    help="Submit only this sensor's granules, by L1 ID (LC08/LC09 or S2A-D).",
+)
 
 _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any]]] = [
     click.argument(
@@ -286,12 +335,6 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
             "CSV column holding the L1 input granule IDs. Optional for a "
             "single-column file, with or without a header."
         ),
-    ),
-    click.option(
-        "--sensor",
-        type=click.Choice(list(SENSORS)),
-        required=True,
-        help="Submit only this sensor's granules, by L1 ID (LC08/LC09 or S2A-D).",
     ),
     click.option(
         "--rows",
@@ -318,25 +361,40 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
     click.option(
         "--job-queue",
         default=None,
-        help="Job queue name or ARN. Default: looked up from the stack.",
+        help=("Job queue name or ARN, used as is. Default: looked up from the stack."),
     ),
     click.option(
         "--job-definition",
         default=None,
         help=(
-            "Job definition name or ARN, without a revision. "
+            "Job definition name or ARN, without a revision, used as is. "
             "Default: looked up from the stack."
+        ),
+    ),
+    job_queue_name_option,
+    click.option(
+        "--job-definition-name",
+        default=None,
+        help=(
+            "Job definition to look up in --stack-name, by CDK construct name. "
+            f"Default per --sensor ({_per_sensor('job_definition')})."
         ),
     ),
     click.option(
         "--input-bucket",
         default=None,
-        help="Bucket holding the input granules. Default: per --sensor.",
+        help=(
+            "Bucket holding the input granules. Default: usgs-landsat for L30. "
+            "Required for S30."
+        ),
     ),
     click.option(
         "--input-prefix",
         default=None,
-        help="Key prefix of the Sentinel-2 granule ZIPs in --input-bucket.",
+        help=(
+            "Key prefix of the Sentinel-2 granule ZIPs in --input-bucket. "
+            "Default: the bucket root."
+        ),
     ),
     click.option(
         "--requester-pays",
@@ -385,18 +443,37 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
 ]
 
 
-def submit_options(func: Callable[..., None]) -> Callable[..., None]:
-    """Add the shared submit options, passed to ``func`` as a ``SubmitOptions``."""
+def submit_options(
+    sensor: str | None = None,
+) -> Callable[[Callable[..., None]], Callable[..., None]]:
+    """Add the shared submit options, passed to ``func`` as a ``SubmitOptions``.
 
-    @functools.wraps(func)
-    def wrapper(**kwargs: Any) -> None:
-        options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
-        func(options, **kwargs)
+    Parameters
+    ----------
+    sensor
+        Fixed sensor for a single-sensor command. When given, the command has
+        no ``--sensor`` option and only this sensor's granules are submitted.
+    """
+    decorators = list(_SUBMIT_OPTION_DECORATORS)
+    if sensor is None:
+        decorators.insert(2, _SENSOR_OPTION)
 
-    decorated: Callable[..., Any] = wrapper
-    for decorator in reversed(_SUBMIT_OPTION_DECORATORS):
-        decorated = decorator(decorated)
-    return decorated
+    def decorate(func: Callable[..., None]) -> Callable[..., None]:
+        @functools.wraps(func)
+        def wrapper(**kwargs: Any) -> None:
+            if sensor is not None:
+                kwargs["sensor"] = sensor
+            options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
+            # Fail before any AWS lookups when the input bucket is missing.
+            _ = options.input_bucket_name
+            func(options, **kwargs)
+
+        decorated: Callable[..., Any] = wrapper
+        for decorator in reversed(decorators):
+            decorated = decorator(decorated)
+        return decorated
+
+    return decorate
 
 
 # ----- Submission

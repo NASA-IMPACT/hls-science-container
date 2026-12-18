@@ -10,6 +10,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from .fmask import fmask
 from .lasrc import lasrc
 from .terminate import terminate
+from .workflows import landsat_ac, sentinel
 
 
 class _AwsErrorGroup(click.Group):
@@ -29,4 +30,6 @@ def cli() -> None:
 
 cli.add_command(fmask)
 cli.add_command(lasrc)
+cli.add_command(sentinel)
+cli.add_command(landsat_ac)
 cli.add_command(terminate)

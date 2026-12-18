@@ -44,6 +44,17 @@ stages:
 4. **Post-processing** — COG conversion, metadata (CMR XML, STAC JSON), thumbnails, GIBS browse tiles, VI products, S3
    upload
 
+### LaSRC implementation
+
+The `landsat-ac` and `sentinel` workflows run the C LaSRC by default. Set `LASRC_IMPL=rust` (or `rs`), or pass
+`--lasrc-impl rust`, to run the Rust port (lasrc-rs) instead; any other value selects C.
+
+- Only the LaSRC step changes. Downstream products keep the same format, and the recorded AC code is the lasrc-rs
+  algorithm version (`lasrc.ALGORITHM_VERSION`).
+- Metrics record the selected implementation as a `lasrc_impl` property.
+- The Rust path requires VIIRS aux data, so acquisitions must be on or after `VIIRS_AUX_STARTING_DATE` (default
+  `20231001`).
+
 ## Framework Architecture
 
 The core of `hls-workflows` is built around a declarative and modular design, enabling flexible and robust
@@ -92,6 +103,8 @@ Individual tasks can opt into per-execution metrics collection by setting `instr
 Currently instrumented tasks are `RunFmaskV5` and `RunLaSRC` in all three workflows, plus
 `ProcessPathRows` and `RunNbar` in the tiling workflow.
 
+To fetch and plot these metrics, see [Batch Job Metrics](../../docs/metrics.md).
+
 Metrics are collected and emitted in
 [CloudWatch Embedded Metrics Format (EMF)](https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format.html)
 so that CloudWatch Logs Insights can query raw log lines while CloudWatch Metrics extracts numeric values automatically.
@@ -102,7 +115,7 @@ Three metrics are captured per task execution:
 | ----------------- | --------- | ---------------------------------------------------------- |
 | `runtime_seconds` | Seconds   | Wall-clock time for the full task                          |
 | `peak_memory_mb`  | Megabytes | Peak RSS across the Python process and all child processes |
-| `max_cpu_percent` | Percent   | Maximum combined CPU usage across the process tree         |
+| `avg_cpu_percent` | Percent   | Average combined CPU usage across the process tree         |
 
 **Enabling metrics** — set the `METRIC_LOG_GROUP_NAME` environment variable to an existing CloudWatch Logs log group.
 The log stream is taken from `AWS_BATCH_JOB_ID` (defaulting to `local_job`). The log group must already exist. The log

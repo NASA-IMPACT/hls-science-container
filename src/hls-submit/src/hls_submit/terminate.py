@@ -13,6 +13,7 @@ from .common import (
     SENSORS,
     batch_client,
     cloudformation_client,
+    job_queue_name_option,
     region_option,
     stack_name_option,
 )
@@ -79,8 +80,11 @@ def terminate_jobs(
     help="Look up this sensor's job queue from the stack.",
 )
 @click.option(
-    "--job-queue", default=None, help="Job queue name or ARN. Overrides --sensor."
+    "--job-queue",
+    default=None,
+    help="Job queue name or ARN, used as is. Overrides the stack lookup.",
 )
+@job_queue_name_option
 @stack_name_option
 @region_option
 @click.option(
@@ -105,6 +109,7 @@ def terminate_jobs(
 def terminate(
     sensor: str | None,
     job_queue: str | None,
+    job_queue_name: str | None,
     stack_name: str | None,
     region: str,
     reason: str,
@@ -117,14 +122,14 @@ def terminate(
     one call covers every active state.
     """
     if job_queue is None:
-        if sensor is None or stack_name is None:
+        name = job_queue_name or (SENSORS[sensor].job_queue if sensor else None)
+        if name is None or stack_name is None:
             raise click.UsageError(
-                "Pass --job-queue, or --sensor with --stack-name (or HLS_STACK_NAME)."
+                "Pass --job-queue, or --sensor or --job-queue-name with "
+                "--stack-name (or HLS_STACK_NAME)."
             )
         try:
-            job_queue = find_job_queue(
-                cloudformation_client(region), stack_name, SENSORS[sensor].job_queue
-            )
+            job_queue = find_job_queue(cloudformation_client(region), stack_name, name)
         except ResourceLookupError as err:
             raise click.ClickException(str(err)) from err
 

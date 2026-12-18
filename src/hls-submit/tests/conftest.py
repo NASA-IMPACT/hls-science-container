@@ -63,6 +63,7 @@ def stack() -> dict[str, str]:
     return {
         "name": STACK_NAME,
         "sentinel_queue": SENTINEL_QUEUE_ARN,
+        "sentinel_historic_queue": SENTINEL_HISTORIC_QUEUE_ARN,
         "sentinel_job_definition": SENTINEL_JOB_DEF_ARN,
     }
 

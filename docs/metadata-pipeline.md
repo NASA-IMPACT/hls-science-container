@@ -35,8 +35,8 @@ hls-libs C utilities  →  HDF global attribute  (SDsetattr)
 Both STAC values are set by `process_software_versions()` in `hls-cmr_stac`, which also adds the `processing`
 extension to the item.
 
-The LaSRC version value is read from `ACCODE`, and the Fmask version from `FMASK_VERSION_STRINGS` in
-`hls_workflows.constants`, for both the Landsat and Sentinel-2 workflows.
+The LaSRC version value is read from `ACCODE` (C) / `lasrc.ALGORITHM_VERSION` (Rust), and the Fmask version from
+`FMASK_VERSION_STRINGS` in `hls_workflows.constants`, for both the Landsat and Sentinel-2 workflows.
 
 ## How to add a new global metadata attribute
 

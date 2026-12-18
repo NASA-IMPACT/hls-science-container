@@ -1,3 +1,4 @@
+import dataclasses
 import datetime as dt
 import json
 from collections.abc import Generator
@@ -119,6 +120,12 @@ def test_parse_metadata(mock_config: EnvConfig) -> None:
     task = ParseMetadata("test_meta")
     outputs = task.run({CONFIG: mock_config})
     assert outputs[METADATA].output_name == "2020-01-01_025030"
+
+
+def test_parse_metadata_output_prefix(mock_config: EnvConfig) -> None:
+    config = dataclasses.replace(mock_config, output_prefix="lasrc/rust")
+    outputs = ParseMetadata("test_meta").run({CONFIG: config})
+    assert outputs[METADATA].bucket_key == "lasrc/rust"
 
 
 def test_check_solar_zenith(mock_binaries: Path, mock_config: EnvConfig) -> None:
@@ -350,3 +357,33 @@ def test_upload_results_exits_1_when_other_upload_outlasts_wait(
 
     assert e.value.exit_code == 1
     assert _keys(s3) == ["claims/2020/001.json.claim"]
+
+
+def test_env_source_rust_ac_code_from_algorithm_version(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    lasrc = pytest.importorskip("lasrc")
+    monkeypatch.setenv("INPUT_BUCKET", BUCKET_IN)
+    monkeypatch.setenv("OUTPUT_BUCKET", BUCKET_OUT)
+    monkeypatch.delenv("ACCODE", raising=False)
+
+    source = EnvSource(
+        "test_source", granule_id=GRANULE, scratch_dir=tmp_path, lasrc_impl="rust"
+    )
+    cfg = source.fetch()[CONFIG]
+
+    assert cfg.ac_code == f"LaSRC v{lasrc.ALGORITHM_VERSION}"
+    assert cfg.ac_code == "LaSRC v3.5.1.0"
+
+
+def test_upload_results_output_prefix(upload_inputs: AssetBundle) -> None:
+    s3: S3Client = boto3.client("s3", region_name="us-east-1")
+    config = dataclasses.replace(upload_inputs[CONFIG], output_prefix="lasrc/rust")
+    meta = ProcessingMetadata(output_name="output", bucket_key="lasrc/rust")
+
+    UploadResults("test_upload").run({**upload_inputs, CONFIG: config, METADATA: meta})
+
+    assert sorted(_keys(s3)) == [
+        "lasrc/rust/claims/output.json.claim",
+        "lasrc/rust/output.hdf",
+    ]

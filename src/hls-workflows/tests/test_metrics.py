@@ -80,9 +80,9 @@ def test_experiment_dims(
     metrics_env: CloudWatchLogsClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("HLS_EXPERIMENT_FMASK_VERSION", "v5")
-    monkeypatch.setenv("HLS_EXPERIMENT_LASRC_VERSION", "2.1")
+    monkeypatch.setenv("HLS_EXPERIMENT_LASRC_IMPL", "rust")
     collector = MetricsCollector()
-    assert collector.experiment_dims == {"fmask_version": "v5", "lasrc_version": "2.1"}
+    assert collector.experiment_dims == {"fmask_version": "v5", "lasrc_impl": "rust"}
 
 
 # ----- collect() — nullcontext vs _MetricsContext
