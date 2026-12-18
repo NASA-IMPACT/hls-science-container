@@ -16,7 +16,6 @@ from .common import (
     submit_options,
 )
 
-DEFAULT_S30_INPUT_PREFIX = "datasets/belmanip2/inputs/S30/"
 LASRC_IMPLS = ("c", "rust")
 
 
@@ -40,7 +39,7 @@ def build_jobs(
     ``granule_var`` ("A,B"). Its job name uses the first granule plus "twin".
     """
     base = {
-        **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
+        **options.base_environment(),
         "LASRC_AUX_DIR": "/var/lasrc_aux",
         "LASRC_IMPL": lasrc_impl,
         f"{EXPERIMENT_PREFIX}LASRC_IMPL": lasrc_impl,

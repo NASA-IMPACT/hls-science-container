@@ -7,12 +7,11 @@ import click
 from .common import JobSpec, SubmitOptions, job_name, submit_jobs, submit_options
 
 COMMAND = "hls-workflows fmask"
-DEFAULT_S30_INPUT_PREFIX = "datasets/belmanip2/S30/"
 
 
 def build_jobs(options: SubmitOptions) -> list[JobSpec]:
     """One `hls-workflows fmask` job per granule."""
-    base = options.base_environment(DEFAULT_S30_INPUT_PREFIX)
+    base = options.base_environment()
     return [
         JobSpec(
             name=job_name("fmask", *options.experiment_labels, l1_id),

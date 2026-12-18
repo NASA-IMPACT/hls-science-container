@@ -36,7 +36,7 @@ class Sensor:
 
     job_queue: str
     job_definition: str
-    input_bucket: str
+    input_bucket: str | None = None
 
 
 SENSORS: dict[str, Sensor] = {
@@ -48,7 +48,6 @@ SENSORS: dict[str, Sensor] = {
     "S30": Sensor(
         job_queue="BatchSentinelJobQueue",
         job_definition="SentinelTaskBatchJob",
-        input_bucket="hls-science-container-testing",
     ),
 }
 
@@ -254,11 +253,19 @@ class SubmitOptions:
             twins=twins,
         )
 
-    def base_environment(self, default_s30_input_prefix: str = "") -> dict[str, str]:
+    @property
+    def input_bucket_name(self) -> str:
+        """--input-bucket, or the sensor's default bucket."""
+        bucket = self.input_bucket or self.sensor_config.input_bucket
+        if bucket is None:
+            raise click.UsageError(f"--input-bucket is required for {self.sensor}.")
+        return bucket
+
+    def base_environment(self) -> dict[str, str]:
         """Container environment common to every job of a submission."""
         env = {
             "AWS_DEFAULT_REGION": self.region,
-            "INPUT_BUCKET": self.input_bucket or self.sensor_config.input_bucket,
+            "INPUT_BUCKET": self.input_bucket_name,
             "OUTPUT_BUCKET": self.output_bucket,
             "DEBUG_BUCKET": self.debug_bucket or self.output_bucket,
             # Required by the Sentinel environment config, unused by experiments.
@@ -271,11 +278,8 @@ class SubmitOptions:
         }
         if self.metric_log_group_name:
             env["METRIC_LOG_GROUP_NAME"] = self.metric_log_group_name
-        input_prefix = self.input_prefix
-        if input_prefix is None and self.sensor == "S30":
-            input_prefix = default_s30_input_prefix
-        if input_prefix:
-            env["INPUT_PREFIX"] = input_prefix
+        if self.input_prefix:
+            env["INPUT_PREFIX"] = self.input_prefix
         if self.requester_pays:
             env["INPUT_REQUESTER_PAYS"] = "true"
         for key, value in self.experiments.items():
@@ -379,12 +383,18 @@ _SUBMIT_OPTION_DECORATORS: list[Callable[[Callable[..., Any]], Callable[..., Any
     click.option(
         "--input-bucket",
         default=None,
-        help="Bucket holding the input granules. Default: per --sensor.",
+        help=(
+            "Bucket holding the input granules. Default: usgs-landsat for L30. "
+            "Required for S30."
+        ),
     ),
     click.option(
         "--input-prefix",
         default=None,
-        help="Key prefix of the Sentinel-2 granule ZIPs in --input-bucket.",
+        help=(
+            "Key prefix of the Sentinel-2 granule ZIPs in --input-bucket. "
+            "Default: the bucket root."
+        ),
     ),
     click.option(
         "--requester-pays",
@@ -454,6 +464,8 @@ def submit_options(
             if sensor is not None:
                 kwargs["sensor"] = sensor
             options = SubmitOptions(**{k: kwargs.pop(k) for k in _SUBMIT_OPTION_NAMES})
+            # Fail before any AWS lookups when the input bucket is missing.
+            _ = options.input_bucket_name
             func(options, **kwargs)
 
         decorated: Callable[..., Any] = wrapper

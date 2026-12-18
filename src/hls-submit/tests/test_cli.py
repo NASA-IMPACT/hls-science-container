@@ -11,7 +11,8 @@ from click.testing import CliRunner
 from hls_submit.cli import cli
 from hls_submit.terminate import terminate_jobs
 
-CSV_ARGS = ["--granule-column", "L1_ID"]
+# S30 has no default input bucket
+CSV_ARGS = ["--granule-column", "L1_ID", "--input-bucket", "in"]
 
 
 def _stub_stack_lookups(
@@ -103,6 +104,8 @@ def test_fmask_submit_requester_pays(
             "1",
             "--input-bucket",
             "hls-validation-datasets",
+            "--input-prefix",
+            "datasets/belmanip2/S30/",
             "--requester-pays",
             "--experiment",
             "fmask_build=baseline",

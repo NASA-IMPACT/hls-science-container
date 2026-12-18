@@ -29,7 +29,7 @@ def _options(csv_file: Path, **overrides: Any) -> SubmitOptions:
         "job_definition": None,
         "job_queue_name": None,
         "job_definition_name": None,
-        "input_bucket": None,
+        "input_bucket": "in",
         "input_prefix": None,
         "requester_pays": False,
         "output_bucket": "out",
@@ -102,14 +102,19 @@ def test_job_name_sanitizes_and_truncates() -> None:
 
 
 def test_base_environment_sentinel_defaults(granules_csv: Path) -> None:
-    env = _options(granules_csv).base_environment("default/prefix")
+    env = _options(granules_csv).base_environment()
 
-    assert env["INPUT_BUCKET"] == "hls-science-container-testing"
-    assert env["INPUT_PREFIX"] == "default/prefix"
+    assert env["INPUT_BUCKET"] == "in"
+    assert "INPUT_PREFIX" not in env
     assert env["DEBUG_BUCKET"] == "out"
     assert env["METRIC_LOG_GROUP_NAME"] == "/hls-orchestration/my-stack/log-metrics"
     assert "INPUT_REQUESTER_PAYS" not in env
     assert not any(k.startswith("HLS_EXPERIMENT_") for k in env)
+
+
+def test_sentinel_requires_input_bucket(granules_csv: Path) -> None:
+    with pytest.raises(click.UsageError, match="--input-bucket is required for S30"):
+        _options(granules_csv, input_bucket=None).base_environment()
 
 
 def test_base_environment_overrides(granules_csv: Path) -> None:
@@ -123,7 +128,7 @@ def test_base_environment_overrides(granules_csv: Path) -> None:
         threads=4,
         experiments={"FMASK_BUILD": "baseline", "RUN": "2"},
     )
-    env = options.base_environment("default/prefix")
+    env = options.base_environment()
 
     assert env["INPUT_BUCKET"] == "hls-validation-datasets"
     assert env["INPUT_PREFIX"] == "datasets/x/S30/"
@@ -143,7 +148,7 @@ def test_base_environment_no_stack_skips_metrics(granules_csv: Path) -> None:
 
 
 def test_base_environment_landsat_has_no_prefix(granules_csv: Path) -> None:
-    env = _options(granules_csv, sensor="L30").base_environment("default/prefix")
+    env = _options(granules_csv, sensor="L30", input_bucket=None).base_environment()
 
     assert env["INPUT_BUCKET"] == "usgs-landsat"
     assert "INPUT_PREFIX" not in env
@@ -187,7 +192,7 @@ def test_sentinel_jobs_environment(granules_csv: Path) -> None:
 
     assert job.environment["GRANULE_LIST"] == job.granule
     assert job.environment["DEBUG_BUCKET"] == "hls-validation-datasets"
-    assert job.environment["INPUT_PREFIX"] == "datasets/belmanip2/inputs/S30/"
+    assert "INPUT_PREFIX" not in job.environment
     assert job.environment["LASRC_IMPL"] == "rust"
     assert job.environment["HLS_EXPERIMENT_LASRC_IMPL"] == "rust"
     assert job.environment["LASRC_AUX_DIR"] == "/var/lasrc_aux"

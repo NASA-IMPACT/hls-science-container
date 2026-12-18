@@ -14,14 +14,13 @@ from .common import (
 )
 
 COMMAND = "hls-workflows lasrc"
-DEFAULT_S30_INPUT_PREFIX = "inputs/lasrc-rs/S30"
 LASRC_IMPLS = ("c", "rust")
 
 
 def build_jobs(options: SubmitOptions, impls: tuple[str, ...]) -> list[JobSpec]:
     """One `hls-workflows lasrc` job per granule per implementation."""
     base = {
-        **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
+        **options.base_environment(),
         "VIIRS_AUX_STARTING_DATE": "20210101",
         "LASRC_AUX_DIR": "/var/lasrc_aux",
     }

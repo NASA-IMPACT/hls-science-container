@@ -37,7 +37,8 @@ export HLS_STACK_NAME=hls-mcp-development-viirs
 hls-submit fmask Belmanip2_HLS_sample_Jan_L1.csv --granule-column L1_ID --sensor L30
 
 # A plain list of L1 IDs, one per line, with or without a header
-hls-submit lasrc Belmanip2_HLS_sample_S2.csv --sensor S30 --lasrc-impl rust --submit
+hls-submit lasrc Belmanip2_HLS_sample_S2.csv --sensor S30 --lasrc-impl rust \
+    --input-bucket my-s2-bucket --submit
 
 # Tag jobs for metrics (HLS_EXPERIMENT_FMASK_BUILD=baseline) and read
 # Sentinel-2 inputs from a requester-pays bucket in another account
@@ -48,22 +49,22 @@ hls-submit fmask Belmanip2_HLS_sample_S2.csv --sensor S30 --rows 5 \
 
 # Full workflows in debug mode: intermediates go to the debug bucket
 hls-submit sentinel granules.txt --rows 1 \
-    --input-bucket hls-validation-datasets \
+    --input-bucket hls-validation-datasets --input-prefix datasets/belmanip2/S30/ \
     --debug-bucket hls-validation-datasets --lasrc-impl rust --submit
 hls-submit landsat-ac granules.txt --rows 1 \
     --debug-bucket hls-validation-datasets --submit
 
 # Upload products again over a completed upload claim
-hls-submit sentinel <(echo S2A_MSIL1C_...) --replace-existing --submit
+hls-submit sentinel <(echo S2A_MSIL1C_...) --input-bucket my-s2-bucket --replace-existing --submit
 
 # Compare LaSRC implementations: each writes under its own prefix
 for impl in c rust; do
-    hls-submit sentinel <(echo S2A_MSIL1C_...) --lasrc-impl $impl \
+    hls-submit sentinel <(echo S2A_MSIL1C_...) --input-bucket my-s2-bucket --lasrc-impl $impl \
         --output-prefix lasrc/$impl --submit
 done
 
 # Another queue in the stack
-hls-submit sentinel granules.txt \
+hls-submit sentinel granules.txt --input-bucket my-s2-bucket \
     --job-queue-name BatchSentinelHistoricJobQueue
 
 hls-submit terminate --sensor S30
@@ -74,6 +75,9 @@ hls-submit terminate --sensor S30 --terminate
 `--sensor` filters rows by the L1 ID (`LC08`/`LC09` for L30, `S2A`-`S2D` for
 S30), so a CSV mixing both sensors works. `sentinel` (S30) and `landsat-ac`
 (L30) have a fixed sensor and no `--sensor` option. `.SAFE` suffixes are removed.
+
+L30 jobs read from `usgs-landsat` by default. S30 jobs need `--input-bucket`.
+Add `--input-prefix` when the Sentinel-2 ZIPs are not at the bucket root.
 
 A twin row (`A+B`) gives one `sentinel` job that processes both granules
 (`GRANULE_LIST=A,B`). Its job name ends in `-twin`. The other commands use only
