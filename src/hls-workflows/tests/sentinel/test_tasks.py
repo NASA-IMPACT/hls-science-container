@@ -365,7 +365,7 @@ def test_env_source_rust_ac_code_from_algorithm_version(
     monkeypatch.setenv("GIBS_OUTPUT_BUCKET", "gibs")
     monkeypatch.delenv("ACCODE", raising=False)
 
-    source = EnvSource("test_source", scratch_dir=tmp_path, lasrc_version="rust")
+    source = EnvSource("test_source", scratch_dir=tmp_path, lasrc_impl="rust")
     cfg = source.fetch()[CONFIG]
 
     assert cfg.ac_code == f"LaSRC v{lasrc.ALGORITHM_VERSION}"

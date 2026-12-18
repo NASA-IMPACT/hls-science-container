@@ -24,7 +24,7 @@ from hls_workflows.base import (
 from hls_workflows.common.claim import POLL_SECONDS, WAIT_SECONDS, upload_once
 from hls_workflows.common.lasrc_version import ac_code
 from hls_workflows.common.utils import output_prefix_from_env, run_command
-from hls_workflows.constants import FMASK_VERSION_STRINGS, LASRC_VERSION
+from hls_workflows.constants import FMASK_VERSION_STRINGS, LASRC_IMPL
 from hls_workflows.utils import validate_command
 
 from .assets import (
@@ -65,7 +65,7 @@ class EnvSource(DataSource):
     working_dir: Path | None = None
     granule_dir: Path | None = None
     purge_granule_dir: bool = True
-    lasrc_version: LASRC_VERSION = "c"
+    lasrc_impl: LASRC_IMPL = "c"
 
     def fetch(self) -> dict[Asset[EnvConfig], EnvConfig]:
         job_id = os.environ.get("AWS_BATCH_JOB_ID", "local_job")
@@ -78,7 +78,7 @@ class EnvSource(DataSource):
             granule=self.granule_id,
             input_bucket=os.environ["INPUT_BUCKET"],
             output_bucket=os.environ["OUTPUT_BUCKET"],
-            ac_code=ac_code(self.lasrc_version),
+            ac_code=ac_code(self.lasrc_impl),
             cloud_masking_code=FMASK_VERSION_STRINGS["v5"],
             working_dir=working_dir,
             granule_dir=granule_dir,

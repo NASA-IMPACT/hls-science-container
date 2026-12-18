@@ -28,7 +28,7 @@ Each `HLS_EXPERIMENT_<NAME>` variable on a job becomes a `<name>` field on every
 these:
 
 - `--experiment key=value` adds `HLS_EXPERIMENT_<KEY>=value` to every job.
-- `sentinel` and `landsat-ac` add `HLS_EXPERIMENT_LASRC_VERSION=<c|rust>` from `--lasrc-version`.
+- `sentinel` and `landsat-ac` add `HLS_EXPERIMENT_LASRC_IMPL=<c|rust>` from `--lasrc-impl`.
 
 Jobs submitted without a tag have no field to compare on.
 
@@ -38,7 +38,7 @@ Jobs submitted without a tag have no field to compare on.
 pixi run -e debug python scripts/batch_metrics.py fetch lasrc.parquet \
     --log-group /hls-orchestration/<stack>/log-metrics \
     --since 2026-12-01 \
-    --dimension lasrc_version
+    --dimension lasrc_impl
 ```
 
 Options:
@@ -49,13 +49,13 @@ Options:
 - `--chunk-hours`: the time window of each query. Default: 4. Each query returns at most 10000 records. Make the
   window smaller if a busy period hits that limit.
 - `--tasks`: a comma-separated list of `task_name` values to keep, for example `LaSRC,Fmask`.
-- `--dimension`: keep only records with this experiment field, for example `lasrc_version`.
+- `--dimension`: keep only records with this experiment field, for example `lasrc_impl`.
 
 The file has one row per task run. It has a column for each field of the metric record:
 
 - `timestamp`
 - `task_class`, `task_name` and `workflow`
-- one column for each experiment field, for example `lasrc_version`
+- one column for each experiment field, for example `lasrc_impl`
 - `job_id`, `git_sha` and `input_granule_id`
 - `runtime_seconds`, `peak_memory_mb`, `avg_cpu_percent` and `exit_code`
 
@@ -70,7 +70,7 @@ each metric and task. Points on the diagonal mean equal results.
 
 ```bash
 pixi run -e debug python scripts/batch_metrics.py plot scatter lasrc.parquet \
-    --dimension lasrc_version --x c --y rust \
+    --dimension lasrc_impl --x c --y rust \
     --tasks LaSRC --tasks Fmask \
     --output lasrc-scatter.png
 ```

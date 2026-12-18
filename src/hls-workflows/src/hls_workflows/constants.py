@@ -17,7 +17,7 @@ FMASK_VERSION_STRINGS: dict[str, str] = {
 # LaSRC implementations,
 # - "c": the C espa-surface-reflectance LaSRC (do_lasrc_*.py over ESPA XML)
 # - "rust": the lasrc-rs port (runs directly on the raw scene directory)
-LASRC_VERSION = Literal["c", "rust"]
+LASRC_IMPL = Literal["c", "rust"]
 
 
 @dataclass(frozen=True, kw_only=True)

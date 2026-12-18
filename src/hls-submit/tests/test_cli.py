@@ -343,7 +343,7 @@ def test_sentinel_submit_debug_mode(
             "1",
             "--debug-bucket",
             "hls-validation-datasets",
-            "--lasrc-version",
+            "--lasrc-impl",
             "rust",
             "--submit",
         ],

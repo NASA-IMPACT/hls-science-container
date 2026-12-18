@@ -21,7 +21,7 @@ import logging
 import os
 from pathlib import Path
 
-from hls_workflows.constants import LASRC_VERSION
+from hls_workflows.constants import LASRC_IMPL
 from hls_workflows.granules import LandsatGranule, Sentinel2Granule, resolve_granule
 from hls_workflows.landsat_ac import tasks as l_tasks
 from hls_workflows.metrics import MetricsCollector, MetricSink
@@ -38,7 +38,7 @@ logger = logging.getLogger(__name__)
 def construct_pipeline(
     granule_id: str,
     *,
-    lasrc_version: LASRC_VERSION = "c",
+    lasrc_impl: LASRC_IMPL = "c",
     working_dir: Path | None = None,
     local_granule: Path | None = None,
     metric_sink: MetricSink | None = None,
@@ -49,7 +49,7 @@ def construct_pipeline(
     ----------
     granule_id
         Sentinel-2 or Landsat granule ID (auto-detected).
-    lasrc_version
+    lasrc_impl
         "c" (default, espa-surface-reflectance) or "rust" (lasrc-rs).
     working_dir
         Override local processing directory.
@@ -62,12 +62,10 @@ def construct_pipeline(
     match resolve_granule(granule_id):
         case Sentinel2Granule():
             builder = _build_sentinel(
-                granule_id, lasrc_version, working_dir, local_granule
+                granule_id, lasrc_impl, working_dir, local_granule
             )
         case LandsatGranule():
-            builder = _build_landsat(
-                granule_id, lasrc_version, working_dir, local_granule
-            )
+            builder = _build_landsat(granule_id, lasrc_impl, working_dir, local_granule)
         case other:
             raise ValueError(
                 f"Expected a Sentinel-2 or Landsat granule ID, got {type(other).__name__}"
@@ -77,7 +75,7 @@ def construct_pipeline(
         metrics=MetricsCollector(
             pipeline_dims={
                 "workflow": "lasrc-workflow",
-                "lasrc_version": lasrc_version,
+                "lasrc_impl": lasrc_impl,
             },
             pipeline_props={"input_granule_id": granule_id},
             sink=metric_sink,
@@ -87,7 +85,7 @@ def construct_pipeline(
 
 def _build_sentinel(
     granule_id: str,
-    lasrc_version: LASRC_VERSION,
+    lasrc_impl: LASRC_IMPL,
     working_dir: Path | None,
     local_granule: Path | None,
 ) -> PipelineBuilder:
@@ -116,7 +114,7 @@ def _build_sentinel(
         .add(s2_mapped.ApplyQualityMask.map(granule_id)(name="ApplyMask"))
     )
 
-    if lasrc_version == "rust":
+    if lasrc_impl == "rust":
         builder = builder.add(s2_lasrc.RunLaSRCRust.map(granule_id)("LaSRC"))
     else:
         # All of these are genuine data dependencies of the angle HDF that the C
@@ -130,14 +128,14 @@ def _build_sentinel(
         )
 
     upload = s2_lasrc.UploadLaSRCDebug.map(granule_id)(
-        "Upload", prefix=f"lasrc/{lasrc_version}"
+        "Upload", prefix=f"lasrc/{lasrc_impl}"
     )
     return builder.add(upload)
 
 
 def _build_landsat(
     granule_id: str,
-    lasrc_version: LASRC_VERSION,
+    lasrc_impl: LASRC_IMPL,
     working_dir: Path | None,
     local_granule: Path | None,
 ) -> PipelineBuilder:
@@ -159,7 +157,7 @@ def _build_landsat(
         .add(l_tasks.CheckSolarZenith("CheckSolar"))
     )
 
-    if lasrc_version == "rust":
+    if lasrc_impl == "rust":
         builder = builder.add(l_lasrc.RunLaSRCRust("LaSRC"))
     else:
         builder = (
@@ -168,5 +166,5 @@ def _build_landsat(
             .add(l_tasks.RunLaSRC("LaSRC"))
         )
 
-    upload = l_lasrc.UploadLaSRCDebug("Upload", prefix=f"lasrc/{lasrc_version}")
+    upload = l_lasrc.UploadLaSRCDebug("Upload", prefix=f"lasrc/{lasrc_impl}")
     return builder.add(upload)

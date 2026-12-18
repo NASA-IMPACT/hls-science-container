@@ -368,7 +368,7 @@ def test_env_source_rust_ac_code_from_algorithm_version(
     monkeypatch.delenv("ACCODE", raising=False)
 
     source = EnvSource(
-        "test_source", granule_id=GRANULE, scratch_dir=tmp_path, lasrc_version="rust"
+        "test_source", granule_id=GRANULE, scratch_dir=tmp_path, lasrc_impl="rust"
     )
     cfg = source.fetch()[CONFIG]
 

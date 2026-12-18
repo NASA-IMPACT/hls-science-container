@@ -35,7 +35,7 @@ from hls_workflows.common.utils import output_prefix_from_env, run_command
 from hls_workflows.constants import (
     FMASK_VERSION_STRINGS,
     HLS_VERSION,
-    LASRC_VERSION,
+    LASRC_IMPL,
     HlsVersion,
 )
 from hls_workflows.granules import HlsGranule, Sentinel2Granule
@@ -110,7 +110,7 @@ class EnvSource(DataSource):
     )
     working_dir: Path | None = None
     purge_working_dir: bool = True
-    lasrc_version: LASRC_VERSION = "c"
+    lasrc_impl: LASRC_IMPL = "c"
 
     def fetch(self) -> dict[Asset[EnvConfig], EnvConfig]:
         job_id = os.getenv("AWS_BATCH_JOB_ID", "local_job")
@@ -122,7 +122,7 @@ class EnvSource(DataSource):
             input_bucket=os.environ["INPUT_BUCKET"],
             output_bucket=os.environ["OUTPUT_BUCKET"],
             gibs_bucket=os.environ["GIBS_OUTPUT_BUCKET"],
-            ac_code=ac_code(self.lasrc_version),
+            ac_code=ac_code(self.lasrc_impl),
             cloud_masking_code=FMASK_VERSION_STRINGS["v5"],
             working_dir=working_dir,
             debug_bucket=os.getenv("DEBUG_BUCKET"),

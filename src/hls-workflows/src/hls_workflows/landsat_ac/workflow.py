@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from hls_workflows.constants import FMASK_VERSION, LASRC_VERSION
+from hls_workflows.constants import FMASK_VERSION, LASRC_IMPL
 from hls_workflows.metrics import MetricsCollector, MetricSink
 from hls_workflows.pipeline import Pipeline, PipelineBuilder
 
@@ -31,7 +31,7 @@ def construct_pipeline(
     granule_dir: Path | None = None,
     local_granule_dir: Path | None = None,
     fmask_version: FMASK_VERSION = "v5",
-    lasrc_version: LASRC_VERSION = "c",
+    lasrc_impl: LASRC_IMPL = "c",
     upload: bool = True,
     cleanup_working_dir: bool = True,
     metric_sink: MetricSink | None = None,
@@ -51,7 +51,7 @@ def construct_pipeline(
         to process in this directory.
     fmask_version
         Fmask version to use. Only "v5" is supported.
-    lasrc_version
+    lasrc_impl
         LaSRC implementation, "c" (default) or "rust" (lasrc-rs). Selects the
         LaSRC steps of the pipeline and, with them, the recorded AC code.
     upload
@@ -81,7 +81,7 @@ def construct_pipeline(
                 granule_id=granule_id,
                 working_dir=working_dir,
                 granule_dir=granule_dir,
-                lasrc_version=lasrc_version,
+                lasrc_impl=lasrc_impl,
             )
         )
         .add(granule_task)
@@ -92,7 +92,7 @@ def construct_pipeline(
         .add(ConvertToEspa("EspaConv"))
     )
 
-    if lasrc_version == "rust":
+    if lasrc_impl == "rust":
         builder = builder.add(RunLaSRCRust("LaSRC")).add(RegisterLaSRC("RegisterLaSRC"))
     else:
         builder = builder.add(RunLaSRC("LaSRC"))
@@ -112,7 +112,7 @@ def construct_pipeline(
             pipeline_dims={"workflow": "landsat-ac"},
             pipeline_props={
                 "input_granule_id": granule_id,
-                "lasrc_version": lasrc_version,
+                "lasrc_impl": lasrc_impl,
             },
             sink=metric_sink,
         ),

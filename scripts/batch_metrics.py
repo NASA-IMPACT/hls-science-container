@@ -7,6 +7,7 @@ Commands:
     plot scatter      Paired scatter per granule comparing two values of a dimension
     plot timeseries   Stacked total metric over time by task_name
 """
+
 from __future__ import annotations
 
 import datetime
@@ -351,7 +352,7 @@ def cli() -> None:
 @click.option(
     "--dimension",
     default=None,
-    help="Keep only records with this experiment field (e.g. lasrc_version)",
+    help="Keep only records with this experiment field (e.g. lasrc_impl)",
 )
 def fetch(
     output: str,

@@ -49,17 +49,17 @@ hls-submit fmask Belmanip2_HLS_sample_S2.csv --sensor S30 --rows 5 \
 # Full workflows in debug mode: intermediates go to the debug bucket
 hls-submit sentinel granules.txt --rows 1 \
     --input-bucket hls-validation-datasets \
-    --debug-bucket hls-validation-datasets --lasrc-version rust --submit
+    --debug-bucket hls-validation-datasets --lasrc-impl rust --submit
 hls-submit landsat-ac granules.txt --rows 1 \
     --debug-bucket hls-validation-datasets --submit
 
 # Upload products again over a completed upload claim
 hls-submit sentinel <(echo S2A_MSIL1C_...) --replace-existing --submit
 
-# Compare LaSRC versions: each version writes under its own prefix
-for version in c rust; do
-    hls-submit sentinel <(echo S2A_MSIL1C_...) --lasrc-version $version \
-        --output-prefix lasrc/$version --submit
+# Compare LaSRC implementations: each writes under its own prefix
+for impl in c rust; do
+    hls-submit sentinel <(echo S2A_MSIL1C_...) --lasrc-impl $impl \
+        --output-prefix lasrc/$impl --submit
 done
 
 # Another queue in the stack
@@ -83,7 +83,7 @@ the first granule of a twin row.
 the workflows record as a CloudWatch metrics dimension; the values are also
 added to job names. `lasrc` additionally tags each job with
 `HLS_EXPERIMENT_LASRC_IMPL=<c|rust>`, and `sentinel` and `landsat-ac` with
-`HLS_EXPERIMENT_LASRC_VERSION=<c|rust>`.
+`HLS_EXPERIMENT_LASRC_IMPL=<c|rust>`.
 
 `sentinel` and `landsat-ac` upload their products to `--output-bucket`
 (Sentinel GIBS and VI outputs included). With `--debug-bucket`, the workflow
@@ -98,7 +98,7 @@ to:
 `--output-prefix <prefix>` puts every key of a job under `<prefix>/`:
 products, GIBS and VI outputs, upload claims and debug uploads. Jobs with
 different prefixes never share outputs or claims. Job names include the LaSRC
-version.
+implementation.
 
 Metrics go to `/hls-orchestration/<stack>/log-metrics` unless
 `--metric-log-group` is given; with neither a stack nor a log group, jobs do

@@ -107,15 +107,15 @@ def test_c_path_unchanged(mock_binaries: Path, ac_env: None) -> None:
 
 
 def test_rust_path_swaps_only_lasrc(mock_binaries: Path, ac_env: None) -> None:
-    order = _names(construct_pipeline(granule_id=GRANULE, lasrc_version="rust"))
+    order = _names(construct_pipeline(granule_id=GRANULE, lasrc_impl="rust"))
 
     i = C_ORDER.index("RunLaSRC")
     assert order == C_ORDER[:i] + ["RunLaSRCRust", "RegisterLaSRC"] + C_ORDER[i + 1 :]
 
 
-def test_metrics_prop_lasrc_version(mock_binaries: Path, ac_env: None) -> None:
-    pipeline = construct_pipeline(granule_id=GRANULE, lasrc_version="rust")
+def test_metrics_prop_lasrc_impl(mock_binaries: Path, ac_env: None) -> None:
+    pipeline = construct_pipeline(granule_id=GRANULE, lasrc_impl="rust")
 
     assert pipeline.metrics is not None
-    assert pipeline.metrics.pipeline_props["lasrc_version"] == "rust"
-    assert "lasrc_version" not in pipeline.metrics.pipeline_dims
+    assert pipeline.metrics.pipeline_props["lasrc_impl"] == "rust"
+    assert "lasrc_impl" not in pipeline.metrics.pipeline_dims

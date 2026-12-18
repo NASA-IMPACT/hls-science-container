@@ -81,7 +81,7 @@ def test_rejects_non_l1_granule_ids(
 
 
 def test_sentinel_rust_pipeline_shape(download_bins: Path, base_env: None) -> None:
-    pipeline = construct_pipeline(S2_GRANULE, lasrc_version="rust")
+    pipeline = construct_pipeline(S2_GRANULE, lasrc_impl="rust")
     classes = [type(t).__name__ for t in pipeline.execution_order]
     assert any(t.startswith("RunLaSRCRust") for t in classes)
     assert any(t.startswith("UploadLaSRCDebug") for t in classes)
@@ -92,7 +92,7 @@ def test_sentinel_rust_pipeline_shape(download_bins: Path, base_env: None) -> No
 
 def test_rust_landsat_is_minimal(c_path_bins: Path, base_env: None) -> None:
     """The Landsat rust path is exactly Download -> LaSRC -> Upload (+ EnvSource)."""
-    pipeline = construct_pipeline(L_GRANULE, lasrc_version="rust")
+    pipeline = construct_pipeline(L_GRANULE, lasrc_impl="rust")
     classes = [type(t).__name__ for t in pipeline.execution_order]
     assert classes == [
         "EnvSource",
@@ -109,7 +109,7 @@ def test_local_granule_uses_local_tasks(
     granule_dir = tmp_path / "local_granule"
     granule_dir.mkdir()
     pipeline = construct_pipeline(
-        L_GRANULE, lasrc_version="rust", local_granule=granule_dir
+        L_GRANULE, lasrc_impl="rust", local_granule=granule_dir
     )
     classes = [type(t).__name__ for t in pipeline.execution_order]
     assert "LocalGranule" in classes
@@ -118,7 +118,7 @@ def test_local_granule_uses_local_tasks(
 
 def test_sentinel_rust_provides_aerosol_qa(download_bins: Path, base_env: None) -> None:
     """Rust S2 task reuses the aerosol QA asset so upload ordering matches C."""
-    pipeline = construct_pipeline(S2_GRANULE, lasrc_version="rust")
+    pipeline = construct_pipeline(S2_GRANULE, lasrc_impl="rust")
     rust = next(
         t for t in pipeline.execution_order if isinstance(t, s2_lasrc.RunLaSRCRust)
     )
@@ -130,7 +130,7 @@ def test_sentinel_rust_applies_quality_mask_first(
     download_bins: Path, base_env: None
 ) -> None:
     """Rust S2 LaSRC runs on the quality-masked SAFE, like the C path."""
-    pipeline = construct_pipeline(S2_GRANULE, lasrc_version="rust")
+    pipeline = construct_pipeline(S2_GRANULE, lasrc_impl="rust")
     order = [type(t).__name__ for t in pipeline.execution_order]
     mask_idx = next(i for i, n in enumerate(order) if n.startswith("ApplyQualityMask"))
     rust_idx = next(i for i, n in enumerate(order) if n.startswith("RunLaSRCRust"))
@@ -144,7 +144,7 @@ def test_sentinel_rust_applies_quality_mask_first(
 
 
 def test_sentinel_c_pipeline_shape(c_path_bins: Path, base_env: None) -> None:
-    pipeline = construct_pipeline(S2_GRANULE, lasrc_version="c")
+    pipeline = construct_pipeline(S2_GRANULE, lasrc_impl="c")
     classes = [type(t).__name__ for t in pipeline.execution_order]
     assert any(t.startswith("RunLaSRC-") for t in classes)
     assert any(t.startswith("PrepareEspaInputNoFmask") for t in classes)
@@ -154,7 +154,7 @@ def test_sentinel_c_pipeline_shape(c_path_bins: Path, base_env: None) -> None:
 
 
 def test_landsat_c_pipeline_shape(c_path_bins: Path, base_env: None) -> None:
-    pipeline = construct_pipeline(L_GRANULE, lasrc_version="c")
+    pipeline = construct_pipeline(L_GRANULE, lasrc_impl="c")
     classes = [type(t).__name__ for t in pipeline.execution_order]
     assert "RunLaSRC" in classes
     assert "ConvertToEspa" in classes

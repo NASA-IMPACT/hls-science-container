@@ -207,7 +207,7 @@ def test_c_path_unchanged(two_granules: None) -> None:
 
 
 def test_rust_path_swaps_only_lasrc_block(two_granules: None) -> None:
-    pipeline = construct_pipeline(lasrc_version="rust")
+    pipeline = construct_pipeline(lasrc_impl="rust")
 
     c_without_lasrc = [
         n for n in PER_GRANULE_C if n not in ("PrepareEspaInput", "RunLaSRC")
@@ -223,10 +223,10 @@ def test_rust_path_swaps_only_lasrc_block(two_granules: None) -> None:
         assert order.index("DeriveAngles") < order.index("PrepareEspaInputAfterRust")
 
 
-def test_metrics_prop_lasrc_version(two_granules: None) -> None:
-    pipeline = construct_pipeline(lasrc_version="rust")
+def test_metrics_prop_lasrc_impl(two_granules: None) -> None:
+    pipeline = construct_pipeline(lasrc_impl="rust")
 
     assert pipeline.metrics is not None
-    assert pipeline.metrics.pipeline_props["lasrc_version"] == "rust"
+    assert pipeline.metrics.pipeline_props["lasrc_impl"] == "rust"
     assert pipeline.metrics.pipeline_props["input_granule_id"] == ",".join(GRANULE_IDS)
-    assert "lasrc_version" not in pipeline.metrics.pipeline_dims
+    assert "lasrc_impl" not in pipeline.metrics.pipeline_dims

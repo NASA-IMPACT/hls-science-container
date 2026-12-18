@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 import click
 
-from hls_workflows.constants import FMASK_VERSION, LASRC_VERSION
+from hls_workflows.constants import FMASK_VERSION, LASRC_IMPL
 
 if TYPE_CHECKING:
     from types import FrameType
@@ -50,21 +50,21 @@ def _fmask_option[F: Callable[..., Any]](func: F) -> F:
 
 
 def _lasrc_option[F: Callable[..., Any]](func: F) -> F:
-    """Shared ``--lasrc-version`` option (env: LASRC_VERSION, also accepts 'rs')."""
+    """Shared ``--lasrc-impl`` option (env: LASRC_IMPL, also accepts 'rs')."""
 
     def _normalize(
         ctx: click.Context, param: click.Parameter, value: str
-    ) -> LASRC_VERSION:
-        # LASRC_VERSION rust/rs -> rust, anything else -> c
+    ) -> LASRC_IMPL:
+        # LASRC_IMPL rust/rs -> rust, anything else -> c
         return "rust" if value.lower() in ("rust", "rs") else "c"
 
     return click.option(
-        "--lasrc-version",
-        envvar="LASRC_VERSION",
+        "--lasrc-impl",
+        envvar="LASRC_IMPL",
         default="c",
         required=True,
         callback=_normalize,
-        help="LaSRC version: c or rust (env: LASRC_VERSION, also accepts 'rs').",
+        help="LaSRC implementation: c or rust (env: LASRC_IMPL, also accepts 'rs').",
     )(func)
 
 
@@ -135,7 +135,7 @@ def sentinel(
     granule_list: str | None,
     local_granule_zips: str | None,
     fmask_version: FMASK_VERSION,
-    lasrc_version: LASRC_VERSION,
+    lasrc_impl: LASRC_IMPL,
     cleanup_working_dir: bool,
 ) -> None:
     """Run the Sentinel-2 (S30) preprocessing pipeline."""
@@ -154,7 +154,7 @@ def sentinel(
             granule_ids=granule_ids,
             local_granule_zips=zips,
             fmask_version=fmask_version,
-            lasrc_version=lasrc_version,
+            lasrc_impl=lasrc_impl,
             cleanup_working_dir=cleanup_working_dir,
         ),
         "sentinel-ac",
@@ -182,7 +182,7 @@ def landsat_ac(
     granule: str,
     local_granule_dir: Path | None,
     fmask_version: FMASK_VERSION,
-    lasrc_version: LASRC_VERSION,
+    lasrc_impl: LASRC_IMPL,
     cleanup_working_dir: bool,
 ) -> None:
     """Run the Landsat atmospheric correction (L30-AC) pipeline."""
@@ -193,7 +193,7 @@ def landsat_ac(
             granule_id=granule,
             local_granule_dir=local_granule_dir,
             fmask_version=fmask_version,
-            lasrc_version=lasrc_version,
+            lasrc_impl=lasrc_impl,
             cleanup_working_dir=cleanup_working_dir,
         ),
         "landsat-ac",
@@ -240,7 +240,7 @@ def landsat_tile(local_pathrows_dir: Path | None, cleanup_working_dir: bool) -> 
 def lasrc(
     granule: str,
     local_granule: Path | None,
-    lasrc_version: LASRC_VERSION,
+    lasrc_impl: LASRC_IMPL,
 ) -> None:
     """Run the standalone LaSRC pipeline (Download -> LaSRC -> Upload).
 
@@ -253,7 +253,7 @@ def lasrc(
     _run(
         construct_pipeline(
             granule_id=granule,
-            lasrc_version=lasrc_version,
+            lasrc_impl=lasrc_impl,
             local_granule=local_granule,
         ),
         "lasrc-workflow",

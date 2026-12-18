@@ -17,14 +17,14 @@ from .common import (
 )
 
 DEFAULT_S30_INPUT_PREFIX = "datasets/belmanip2/inputs/S30/"
-LASRC_VERSIONS = ("c", "rust")
+LASRC_IMPLS = ("c", "rust")
 
 
 def build_jobs(
     options: SubmitOptions,
     workflow: str,
     granule_var: str,
-    lasrc_version: str,
+    lasrc_impl: str,
     environment: dict[str, str] | None = None,
     *,
     replace_existing: bool = False,
@@ -42,8 +42,8 @@ def build_jobs(
     base = {
         **options.base_environment(DEFAULT_S30_INPUT_PREFIX),
         "LASRC_AUX_DIR": "/var/lasrc_aux",
-        "LASRC_VERSION": lasrc_version,
-        f"{EXPERIMENT_PREFIX}LASRC_VERSION": lasrc_version,
+        "LASRC_IMPL": lasrc_impl,
+        f"{EXPERIMENT_PREFIX}LASRC_IMPL": lasrc_impl,
         **(environment or {}),
     }
     if options.debug_bucket is None:
@@ -58,7 +58,7 @@ def build_jobs(
         name = job_name(
             workflow,
             *options.experiment_labels,
-            lasrc_version,
+            lasrc_impl,
             first,
             "twin" if rest else None,
         )
@@ -72,15 +72,15 @@ def build_jobs(
     return jobs
 
 
-def _lasrc_version_option(func: Callable[..., Any]) -> Callable[..., Any]:
+def _lasrc_impl_option(func: Callable[..., Any]) -> Callable[..., Any]:
     return click.option(
-        "--lasrc-version",
-        type=click.Choice(LASRC_VERSIONS),
+        "--lasrc-impl",
+        type=click.Choice(LASRC_IMPLS),
         default="c",
         show_default=True,
         help=(
-            "LaSRC implementation the workflow runs (sets LASRC_VERSION). Each "
-            f"job is tagged {EXPERIMENT_PREFIX}LASRC_VERSION=<version>."
+            "LaSRC implementation the workflow runs (sets LASRC_IMPL). Each "
+            f"job is tagged {EXPERIMENT_PREFIX}LASRC_IMPL=<impl>."
         ),
     )(func)
 
@@ -111,12 +111,12 @@ def _replace_existing_option(func: Callable[..., Any]) -> Callable[..., Any]:
 
 @click.command()
 @submit_options(sensor="S30")
-@_lasrc_version_option
+@_lasrc_impl_option
 @_replace_existing_option
 @_output_prefix_option
 def sentinel(
     options: SubmitOptions,
-    lasrc_version: str,
+    lasrc_impl: str,
     replace_existing: bool,
     output_prefix: str | None,
 ) -> None:
@@ -133,7 +133,7 @@ def sentinel(
         options,
         "sentinel",
         "GRANULE_LIST",
-        lasrc_version,
+        lasrc_impl,
         {"GIBS_OUTPUT_BUCKET": options.output_bucket},
         replace_existing=replace_existing,
         output_prefix=output_prefix,
@@ -144,12 +144,12 @@ def sentinel(
 
 @click.command("landsat-ac")
 @submit_options(sensor="L30")
-@_lasrc_version_option
+@_lasrc_impl_option
 @_replace_existing_option
 @_output_prefix_option
 def landsat_ac(
     options: SubmitOptions,
-    lasrc_version: str,
+    lasrc_impl: str,
     replace_existing: bool,
     output_prefix: str | None,
 ) -> None:
@@ -166,7 +166,7 @@ def landsat_ac(
         options,
         "landsat-ac",
         "GRANULE",
-        lasrc_version,
+        lasrc_impl,
         replace_existing=replace_existing,
         output_prefix=output_prefix,
     )

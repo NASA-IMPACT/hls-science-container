@@ -46,12 +46,12 @@ stages:
 
 ### LaSRC implementation
 
-The `landsat-ac` and `sentinel` workflows run the C LaSRC by default. Set `LASRC_VERSION=rust` (or `rs`), or pass
-`--lasrc-version rust`, to run the Rust port (lasrc-rs) instead; any other value selects C.
+The `landsat-ac` and `sentinel` workflows run the C LaSRC by default. Set `LASRC_IMPL=rust` (or `rs`), or pass
+`--lasrc-impl rust`, to run the Rust port (lasrc-rs) instead; any other value selects C.
 
 - Only the LaSRC step changes. Downstream products keep the same format, and the recorded AC code is the lasrc-rs
   algorithm version (`lasrc.ALGORITHM_VERSION`).
-- Metrics record the selected implementation as a `lasrc_version` property.
+- Metrics record the selected implementation as a `lasrc_impl` property.
 - The Rust path requires VIIRS aux data, so acquisitions must be on or after `VIIRS_AUX_STARTING_DATE` (default
   `20231001`).
 

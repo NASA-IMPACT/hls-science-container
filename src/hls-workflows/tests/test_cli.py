@@ -168,15 +168,15 @@ def test_sigterm_cleans_up_working_dir(
 
 
 @pytest.mark.parametrize("captured_kwargs", ["sentinel", "landsat-ac"], indirect=True)
-def test_cli_passes_lasrc_version(
+def test_cli_passes_lasrc_impl(
     captured_kwargs: dict[str, Any],
     request: pytest.FixtureRequest,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("LASRC_VERSION", "rs")
+    monkeypatch.setenv("LASRC_IMPL", "rs")
     _, args = COMMANDS[request.node.callspec.params["captured_kwargs"]]
 
     result = CliRunner().invoke(cli, args)
 
     assert result.exit_code == 0, result.output
-    assert captured_kwargs["lasrc_version"] == "rust"
+    assert captured_kwargs["lasrc_impl"] == "rust"
